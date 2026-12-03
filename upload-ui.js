@@ -11,9 +11,17 @@ const dates = SessionDates.mount(byId('session-dates'), () => {
   selected.clear(); artifactChoices.clear(); invalidateReview(); drawSessions(); action(loadSessions);
 });
 const storageKey = 'token-games-never-upload';
-let excluded;
-try { excluded = new Set(JSON.parse(localStorage.getItem(storageKey) || '[]')); }
-catch { excluded = new Set(); }
+let excluded = new Set();
+
+async function migrateExclusions() {
+  const saved = localStorage.getItem(storageKey);
+  if (saved === null) return;
+  const ids = JSON.parse(saved);
+  if (!Array.isArray(ids)) throw new Error('Cannot read saved Never upload preferences.');
+  for (let i = 0; i < ids.length; i += 32)
+    await api('exclusion', {ids:ids.slice(i, i + 32), exclude:true});
+  localStorage.removeItem(storageKey);
+}
 
 function announce(text) { byId('status').textContent = text; }
 
@@ -158,13 +166,19 @@ function drawSessions() {
       skip.label.className = 'exclude';
       skip.input.checked = excluded.has(s.id);
       pick.input.onchange = () => { toggle(s.id, pick.input.checked); refreshChecks(); };
-      skip.input.onchange = () => {
-        if (skip.input.checked) { excluded.add(s.id); toggle(s.id, false); }
-        else excluded.delete(s.id);
-        try { localStorage.setItem(storageKey, JSON.stringify([...excluded])); }
-        catch { announce('This browser could not save the exclusion for next time.'); }
-        refreshChecks();
-      };
+      skip.input.onchange = () => action(async () => {
+        const exclude = skip.input.checked;
+        if (exclude) toggle(s.id, false);
+        try {
+          await invalidation;
+          await api('exclusion', {ids:[s.id], exclude});
+          if (exclude) excluded.add(s.id);
+          else excluded.delete(s.id);
+        } finally {
+          skip.input.checked = excluded.has(s.id);
+          refreshChecks();
+        }
+      });
       const row = document.createElement('div');
       row.className = 'row'; row.append(pick.label, skip.label); details.append(row);
       if (options) details.append(options);
@@ -179,10 +193,12 @@ async function loadSessions() {
   announce('Reading local sessions…');
   invalidateReview();
   await invalidation;
+  await migrateExclusions();
   const result = await api('list', {range:dates.range()});
   sessions = result.sessions;
+  excluded = new Set(result.excluded);
   const present = new Set(sessions.map(s => s.id));
-  for (const id of selected) if (!present.has(id)) toggle(id, false);
+  for (const id of selected) if (!present.has(id) || excluded.has(id)) toggle(id, false);
   clearReview(); drawSessions(); announce(sessions.length + ' sessions found.');
 }
 

@@ -52,15 +52,25 @@ function compactBase64(text) {
 // Remove common credentials and home paths from every outgoing free-text field.
 // The exact resulting document is shown before confirmation.
 function redact(value) {
-  return compactBase64(String(value ?? '')).split(os.homedir()).join('~')
+  return compactBase64(String(value ?? '').toWellFormed().replaceAll('\0', '�')).split(os.homedir()).join('~')
     .replace(/-----BEGIN ([A-Z ]*PRIVATE KEY)-----[\s\S]*?(?:-----END \1-----|$)/g, '[redacted private key]')
     .replace(/\b(?:sk-(?:proj-)?[\w-]{18,}|gh[pousr]_[\w]{20,}|github_pat_[\w]{20,}|AKIA[0-9A-Z]{16})\b/g, '[redacted credential]')
     .replace(/(\b(?:bearer\s+|(?:password|api[_-]?key|access[_-]?token|secret)\s*["']?\s*[:=]\s*["']?))[^\s"',;}{]+/gi, '$1[redacted]');
 }
 
-async function prepare(run, id) {
+function label(value, maxLength) {
+  const text = redact(value);
+  return text.length > maxLength ? Array.from(text).slice(0, maxLength).join('') : text;
+}
+
+function sessionHash(id) {
   if (typeof id !== 'string' || !id || id.startsWith('-') || id.length > 512)
     throw new UploadError('Invalid session selection.');
+  return createHash('sha256').update(id).digest('hex');
+}
+
+async function prepare(run, id) {
+  const hash = sessionHash(id);
   const get = () => run(['session', 'get', id, '--json']);
   const before = await get();
   if (before.id !== id || !before.transcript_revision || !Number.isSafeInteger(before.message_count) ||
@@ -89,10 +99,10 @@ async function prepare(run, id) {
 
   const basename = String(before.project || before.cwd || '').split(/[\\/]/).filter(Boolean).pop() || '';
   const payload = {
-    session_id: createHash('sha256').update(id).digest('hex'),
+    session_id: hash,
     revision: String(before.transcript_revision),
-    title: redact(before.display_name || 'Untitled session').slice(0, 512),
-    project: redact(basename).slice(0, 512), agent: redact(before.agent).slice(0, 128),
+    title: label(before.display_name?.trim() || 'Untitled session', 512),
+    project: label(basename, 512), agent: label(before.agent?.trim() || 'Unknown agent', 128),
     record: {messages}
   };
   if (Buffer.byteLength(JSON.stringify(payload)) > maxRecord)
@@ -125,10 +135,30 @@ async function groupSessions(sessions, resolveRoot = checkoutRoot) {
   return rows;
 }
 
-function createUploadHandler({listSessions, run, hubOrigin, scan, install = installScanner}) {
+function createUploadHandler({listSessions, run, hubOrigin, scan, install = installScanner,
+  exclusionDir = path.join(os.homedir(), '.token-games', 'never-upload')}) {
   let account;
   let preview;
   let busy = false;
+
+  async function exclusionMarkers() {
+    try {
+      await fs.mkdir(exclusionDir, {recursive:true, mode:0o700});
+      return new Set(await fs.readdir(exclusionDir));
+    } catch {
+      throw new UploadError('Cannot read Never upload preferences. Check the local workspace permissions.', 503);
+    }
+  }
+
+  async function requireAllowed(hashes) {
+    const markers = await exclusionMarkers();
+    if (hashes.some(hash => markers.has(hash))) {
+      const error = new UploadError('This selection includes a Never upload session. Refresh the list and review again.', 409);
+      error.uploaded = preview?.next || 0;
+      preview = undefined;
+      throw error;
+    }
+  }
 
   function origin() {
     let url;
@@ -209,7 +239,24 @@ function createUploadHandler({listSessions, run, hubOrigin, scan, install = inst
         account = preview = undefined;
         if (token) await remote('/api/local/logout', {}, token);
       } else if (action === 'list') {
-        result = {sessions: await groupSessions(await listSessions(body.range))};
+        const sessions = await groupSessions(await listSessions(body.range));
+        const markers = await exclusionMarkers();
+        result = {sessions, excluded: sessions.filter(row => markers.has(sessionHash(row.id))).map(row => row.id)};
+      } else if (action === 'exclusion') {
+        if (typeof body.exclude !== 'boolean' || !Array.isArray(body.ids) || !body.ids.length || body.ids.length > 200)
+          throw new UploadError('Invalid Never upload preference.');
+        const hashes = [...new Set(body.ids.map(sessionHash))];
+        await exclusionMarkers();
+        for (const hash of hashes) {
+          const marker = path.join(exclusionDir, hash);
+          try {
+            if (body.exclude) await fs.writeFile(marker, '', {flag:'wx', mode:0o600});
+            else await fs.unlink(marker);
+          } catch (error) {
+            if (error.code !== (body.exclude ? 'EEXIST' : 'ENOENT'))
+              throw new UploadError('Could not save Never upload preferences. Check the local workspace permissions.', 503);
+          }
+        }
       } else if (action === 'discard') {
         preview = undefined;
       } else if (action === 'prepare') {
@@ -217,6 +264,7 @@ function createUploadHandler({listSessions, run, hubOrigin, scan, install = inst
         preview = undefined;
         if (!Array.isArray(body.ids) || !body.ids.length || body.ids.length > 200)
           throw new UploadError('Select between 1 and 200 sessions per batch.');
+        await requireAllowed(body.ids.map(sessionHash));
         const choices = body.artifacts ?? [];
         if (!Array.isArray(choices) || choices.length > body.ids.length ||
             choices.some(choice => !choice || !body.ids.includes(choice.id) ||
@@ -283,8 +331,12 @@ function createUploadHandler({listSessions, run, hubOrigin, scan, install = inst
         if (preview.records.some(record => record.record.scan.status === 'bypassed') &&
             body.confirmUnscanned !== true)
           throw new UploadError('Explicitly confirm this unscanned selection.', 409);
-        while (preview.next < preview.records.length) {
-          await remote('/api/uploads', preview.records[preview.next], account.token);
+        const pending = preview.records.slice(preview.next);
+        await requireAllowed(pending.map(record => record.session_id));
+        for (const [index, record] of pending.entries()) {
+          // A different workspace can change preferences while the previous request is in flight.
+          if (index > 0) await requireAllowed([record.session_id]);
+          await remote('/api/uploads', record, account.token);
           preview.next++;
         }
         result = {uploaded: preview.next}; preview = undefined;
@@ -292,7 +344,7 @@ function createUploadHandler({listSessions, run, hubOrigin, scan, install = inst
       send(res, 200, result);
     } catch (error) {
       const message = error instanceof UploadError ? error.message : 'Could not complete this action. Check AgentsView and the hub connection, then retry.';
-      send(res, error.status || 502, {error: message, uploaded: preview?.next || 0});
+      send(res, error.status || 502, {error: message, uploaded: error.uploaded || preview?.next || 0});
     } finally { busy = false; }
     return true;
   }

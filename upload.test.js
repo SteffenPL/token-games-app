@@ -1,6 +1,9 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('node:http');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const os = require('node:os');
 const {once} = require('node:events');
 const {createUploadHandler, prepare, groupSessions} = require('./upload');
 
@@ -10,6 +13,12 @@ async function serve(t, handler) {
   await once(server, 'listening');
   t.after(() => { server.closeAllConnections(); server.close(); });
   return 'http://127.0.0.1:' + server.address().port;
+}
+
+async function temporaryExclusions(t) {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'token-games-exclusions-'));
+  t.after(() => fs.rm(dir, {force:true, recursive:true}));
+  return dir;
 }
 
 function archive() {
@@ -50,7 +59,7 @@ test('preview freezes exact selected records, supports retry, and never sends lo
   const image = Buffer.alloc(96 * 1024, 0xfb).toString('base64');
   rows.set('one', `api_key=sensitive-example image=data:image/png;base64,${image} done`);
   rows.set('three','unselected transcript');
-  const local = await serve(t,createUploadHandler({hubOrigin,run,scan:async()=>({version:'1.10.1',findings:[]}),listSessions:async()=>[...rows.keys()].map(id=>({id}))}));
+  const local = await serve(t,createUploadHandler({exclusionDir:await temporaryExclusions(t),hubOrigin,run,scan:async()=>({version:'1.10.1',findings:[]}),listSessions:async()=>[...rows.keys()].map(id=>({id}))}));
   const post = async (action,body) => {
     const r = await fetch(local + '/api/uploads/' + action, {method:'POST',body:JSON.stringify(body)});
     return {status:r.status,body:await r.json()};
@@ -111,7 +120,7 @@ test('scanner bypass is bound to one frozen preview and demands explicit confirm
   rows.set('one', `password=private-basic-value blob=${blob}`);
   let scanCalls = 0;
   const local = await serve(t, createUploadHandler({
-    hubOrigin, run, scan:async () => { scanCalls++; throw new Error('Missing scanner'); }
+    exclusionDir:await temporaryExclusions(t), hubOrigin, run, scan:async () => { scanCalls++; throw new Error('Missing scanner'); }
   }));
   const post = async (action,body) => {
     const response = await fetch(local + '/api/uploads/' + action, {method:'POST',body:JSON.stringify(body)});
@@ -166,4 +175,56 @@ test('wrapped Base64 is compacted while small encodings and surrounding text sur
     const payload = await prepare(run, 'one');
     assert.equal(payload.record.messages[0].content, 'example YWJj data:image/png;base64,[large Base64 omitted]\nafter.');
   }
+});
+
+test('prepared text survives PostgreSQL Unicode rules and preserves whole title characters', async () => {
+  const {rows, run} = archive();
+  rows.set('one', 'before\0after\ud800');
+  const payload = await prepare(async args => {
+    const result = await run(args);
+    if (args[1] === 'get') result.display_name = 'x'.repeat(511) + '🌱!';
+    return result;
+  }, 'one');
+  assert.equal(payload.title, 'x'.repeat(511) + '🌱');
+  assert.equal(payload.record.messages[0].content, 'before�after�');
+});
+
+test('Never upload persists across workspaces and blocks stale previews before sending', async t => {
+  const dir = await temporaryExclusions(t);
+  const exclusionDir = path.join(dir, 'markers');
+  let uploads = 0;
+  const hubOrigin = await serve(t, (req, res) => {
+    if (req.url === '/api/local/login') return res.end('{"email":"a@example.test","token":"fixture"}');
+    uploads++;
+    res.end('{"id":1}');
+  });
+  const {run} = archive();
+  async function workspace() {
+    const local = await serve(t, createUploadHandler({hubOrigin, run, exclusionDir,
+      listSessions:async () => [{id:'one'}, {id:'two'}]}));
+    return async (action, body) => {
+      const response = await fetch(local + '/api/uploads/' + action, {method:'POST', body:JSON.stringify(body)});
+      return {status:response.status, ...await response.json()};
+    };
+  }
+  const first = await workspace();
+  const second = await workspace();
+  await first('login', {email:'a@example.test', password:'test'});
+  const selection = {ids:['one','two'], bypassScan:true};
+  const preview = await first('prepare', selection);
+  assert.equal((await second('exclusion', {ids:['two'], exclude:true})).status, 200);
+  assert.deepEqual((await first('list', {})).excluded, ['two']);
+  assert.match((await fs.readdir(exclusionDir))[0], /^[a-f0-9]{64}$/);
+  assert.equal((await first('confirm', {key:preview.key, confirmUnscanned:true})).status, 409);
+  assert.equal((await first('prepare', selection)).status, 409);
+  await Promise.all([first('exclusion', {ids:['one'], exclude:true}), second('exclusion', {ids:['two'], exclude:true})]);
+  assert.deepEqual((await first('list', {})).excluded, ['one','two']);
+  await second('exclusion', {ids:['one','two'], exclude:false});
+  const fresh = await first('prepare', selection);
+  assert.equal(fresh.status, 200);
+  await fs.rename(exclusionDir, path.join(dir, 'saved'));
+  await fs.writeFile(exclusionDir, 'unreadable preference directory');
+  assert.equal((await first('confirm', {key:fresh.key, confirmUnscanned:true})).status, 503);
+  assert.equal((await first('prepare', selection)).status, 503);
+  assert.equal(uploads, 0);
 });
