@@ -1,4 +1,9 @@
 :root {color-scheme:light;--paper:#f7f6f0;--ink:#202e25;--forest:#274e3a;--rule:#c8cec3;--muted:#525e54}
+* {box-sizing:border-box}
+[hidden] {display:none !important}
+a {color:#374f35}
+button {background:#222822;color:white;padding:.7rem 1.3rem;border:0;font:inherit;cursor:pointer}
+section {border-bottom:1px solid var(--rule)}
 body {background:var(--paper);color:var(--ink);max-width:72rem;margin:0 auto;padding:0 clamp(1rem,5vw,4rem) 4rem;font:1rem/1.55 Inter,system-ui,sans-serif}
 .mast {display:flex;align-items:center;justify-content:space-between;gap:.75rem;flex-wrap:wrap;padding:1rem 0;border-bottom:1px solid var(--rule)}
 .brand {display:flex;align-items:center;gap:.65rem;font:600 1.18rem/1.15 Georgia,serif;letter-spacing:-.025em}
