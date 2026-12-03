@@ -2,6 +2,7 @@
 const byId = id => document.getElementById(id);
 let email = null;
 let preview = null;
+let previewObserver;
 let sessions = [];
 let busy = false;
 const selected = new Set();
@@ -41,7 +42,9 @@ async function api(action, body) {
 }
 
 function updateButtons() {
-  byId('prepare').disabled = byId('prepare-unscanned').disabled = busy || !email || !selected.size;
+  const tooMany = selected.size > 200;
+  byId('batch-limit').hidden = !tooMany;
+  byId('prepare').disabled = byId('prepare-unscanned').disabled = busy || !email || !selected.size || tooMany;
   byId('prepare').textContent = 'Review selection' + (selected.size ? ' (' + selected.size + ')' : '');
   byId('confirm').disabled = busy || !preview?.records ||
     (!byId('unscanned').hidden && !byId('confirm-unscanned').checked);
@@ -67,6 +70,8 @@ function drawAccount() {
   updateButtons();
 }
 function clearReview() {
+  previewObserver?.disconnect();
+  previewObserver = undefined;
   preview = null;
   byId('review').hidden = true;
   byId('confirm-unscanned').checked = false;
@@ -77,116 +82,144 @@ function invalidateReview() {
   if (preview) invalidation = api('discard', {}).catch(error => announce(error.message));
   clearReview();
 }
-function checkbox(text) {
-  const label = document.createElement('label');
+function checkbox(name, session) {
   const input = document.createElement('input');
-  input.type = 'checkbox'; label.append(input, ' ' + text);
-  return {label,input};
-}
-function toggle(id, enabled) {
-  if (enabled) selected.add(id);
-  else { selected.delete(id); artifactChoices.delete(id); }
-  invalidateReview();
+  input.type = 'checkbox';
+  input.setAttribute('aria-label', name + ': ' + session);
+  return input;
 }
 
-function projectOptions(session) {
-  const form = document.createElement('fieldset');
-  const title = document.createElement('legend');
-  title.textContent = 'Optional project material';
-  const scopeLabel = document.createElement('label');
-  scopeLabel.textContent = 'Folder';
-  const scope = document.createElement('select');
-  for (const [value, text, folder] of [
-    ['cwd', 'Session working directory', session.folder],
-    ['root', 'Checkout root', session.projectRoot]
-  ]) {
-    if (!folder) continue;
-    const option = document.createElement('option');
-    option.value = value; option.textContent = text + ' · ' + folder;
-    scope.append(option);
-  }
-  scopeLabel.append(scope);
-  const snapshot = checkbox('Include current text files');
-  const history = checkbox('Include text file versions and messages from current-branch commits');
-  const choice = artifactChoices.get(session.id) || {scope: scope.value};
-  scope.value = choice.scope;
-  snapshot.input.checked = !!choice.snapshot;
-  history.input.checked = !!choice.history;
-  function change() {
-    artifactChoices.set(session.id, {id:session.id, scope:scope.value,
-      snapshot:snapshot.input.checked, history:history.input.checked});
-    invalidateReview();
-  }
-  scope.onchange = snapshot.input.onchange = history.input.onchange = change;
-  form.append(title, scopeLabel, snapshot.label, history.label);
-  return form;
+function markForUpload(id, enabled) {
+  if (enabled) selected.add(id);
+  else { selected.delete(id); artifactChoices.delete(id); }
 }
 
 function drawSessions() {
-  const groups = new Map();
-  for (const s of sessions) {
-    const group = s.projectRoot;
-    if (!groups.has(group)) groups.set(group, []);
-    groups.get(group).push(s);
-  }
-  const elements = [];
-  for (const [project, rows] of groups) {
-    const details = document.createElement('details');
-    const summary = document.createElement('summary');
-    summary.textContent = (project || 'Unassigned sessions') + ' (' + rows.length + ')';
-    details.append(summary);
-    const all = checkbox('Select current project sessions');
-    if (project) details.append(all.label);
-    const picks = [];
-    function refreshChecks() {
-      const allowed = rows.filter(s => !excluded.has(s.id));
-      all.input.checked = allowed.length > 0 && allowed.every(s => selected.has(s.id));
-      all.input.indeterminate = !all.input.checked && allowed.some(s => selected.has(s.id));
-      all.input.disabled = !allowed.length;
-      for (const [id, pick, options] of picks) {
-        pick.disabled = excluded.has(id);
-        pick.checked = selected.has(id);
-        if (options) {
-          options.hidden = !pick.checked;
-          if (!pick.checked) {
-            for (const input of options.querySelectorAll('input')) input.checked = false;
-          }
-        }
-      }
+  const all = byId('select-all');
+  const project = byId('select-project');
+  const projectButton = byId('project-select');
+  const currentProject = project.value;
+  const projects = [...new Set(sessions.map(session => session.projectRoot).filter(Boolean))].sort();
+  project.replaceChildren(new Option('Choose a project', ''), ...projects.map(root => new Option(root, root)));
+  if (projects.includes(currentProject)) project.value = currentProject;
+  const picks = [];
+  const eligible = () => sessions.filter(session => !excluded.has(session.id));
+  const inProject = () => eligible().filter(session => project.value && session.projectRoot === project.value);
+  const allSelected = rows => rows.length && rows.every(session => selected.has(session.id));
+
+  function refresh() {
+    const allowed = eligible();
+    const projectRows = inProject();
+    all.disabled = !allowed.length;
+    all.textContent = allSelected(allowed) ? 'Clear selection' : 'Select all';
+    project.disabled = !projects.length;
+    projectButton.disabled = !projectRows.length;
+    projectButton.textContent = allSelected(projectRows) ? 'Clear project selection' : 'Select project sessions';
+    for (const {session, upload, never, scope, snapshot, history} of picks) {
+      const disabled = excluded.has(session.id);
+      upload.disabled = disabled;
+      upload.checked = selected.has(session.id);
+      never.checked = disabled;
+      const choice = artifactChoices.get(session.id);
+      if (snapshot) snapshot.checked = !!choice?.snapshot;
+      if (history) history.checked = !!choice?.history;
+      for (const input of [scope, snapshot, history]) if (input) input.disabled = !upload.checked;
     }
-    all.input.onchange = () => {
-      for (const row of rows) if (!excluded.has(row.id)) toggle(row.id, all.input.checked);
-      refreshChecks();
+    updateButtons();
+  }
+
+  function toggleRows(rows) {
+    const enabled = !allSelected(rows);
+    for (const session of rows) markForUpload(session.id, enabled);
+    invalidateReview();
+    refresh();
+  }
+
+  all.onclick = () => toggleRows(eligible());
+  project.onchange = refresh;
+  projectButton.onclick = () => toggleRows(inProject());
+
+  const rows = sessions.map((session, index) => {
+    const row = document.createElement('tr');
+    const label = (session.title || session.id) + (session.agent ? ' · ' + session.agent : '');
+    const heading = document.createElement('th');
+    heading.scope = 'row';
+    heading.textContent = label;
+    row.append(heading);
+    function cell(content) {
+      row.insertCell().append(content || '—');
+    }
+
+    const upload = checkbox('Upload', label);
+    upload.onchange = () => {
+      markForUpload(session.id, upload.checked);
+      invalidateReview();
+      refresh();
     };
-    for (const s of rows) {
-      const pick = checkbox((s.title || s.id) + (s.agent ? ' · ' + s.agent : ''));
-      const skip = checkbox('Never upload');
-      const options = (s.folder || s.projectRoot) ? projectOptions(s) : null;
-      picks.push([s.id, pick.input, options]);
-      skip.label.className = 'exclude';
-      skip.input.checked = excluded.has(s.id);
-      pick.input.onchange = () => { toggle(s.id, pick.input.checked); refreshChecks(); };
-      skip.input.onchange = () => action(async () => {
-        const exclude = skip.input.checked;
-        if (exclude) toggle(s.id, false);
-        try {
-          await invalidation;
-          await api('exclusion', {ids:[s.id], exclude});
-          if (exclude) excluded.add(s.id);
-          else excluded.delete(s.id);
-        } finally {
-          skip.input.checked = excluded.has(s.id);
-          refreshChecks();
-        }
-      });
-      const row = document.createElement('div');
-      row.className = 'row'; row.append(pick.label, skip.label); details.append(row);
-      if (options) details.append(options);
-    }
-    refreshChecks(); elements.push(details);
+    const never = checkbox('Never upload', label);
+    never.onchange = () => action(async () => {
+      const exclude = never.checked;
+      try {
+        invalidateReview();
+        await invalidation;
+        await api('exclusion', {ids:[session.id], exclude});
+        if (exclude) {
+          excluded.add(session.id);
+          markForUpload(session.id, false);
+        } else excluded.delete(session.id);
+      } finally {
+        refresh();
+      }
+    });
+    cell(upload);
+    cell(never);
+
+    let scope, snapshot, history;
+    if (session.workingDirectory || session.projectRoot) {
+      scope = document.createElement('select');
+      scope.setAttribute('aria-label', 'Snapshot folder: ' + label);
+      const folder = document.createElement('span');
+      folder.id = 'session-folder-' + index;
+      folder.className = 'session-folder';
+      scope.setAttribute('aria-describedby', folder.id);
+      const paths = {cwd:session.workingDirectory, root:session.projectRoot};
+      if (paths.cwd) scope.add(new Option('Session directory', 'cwd'));
+      if (paths.root) scope.add(new Option('Project root', 'root'));
+      const choice = artifactChoices.get(session.id);
+      if (choice && paths[choice.scope]) scope.value = choice.scope;
+      folder.textContent = paths[scope.value];
+      snapshot = checkbox('Upload snapshot', label);
+      snapshot.checked = !!choice?.snapshot;
+      if (session.hasHistory) {
+        history = checkbox('Upload Git repo with history', label);
+        history.checked = !!choice?.history;
+      }
+      function change() {
+        folder.textContent = paths[scope.value];
+        artifactChoices.set(session.id, {id:session.id, scope:scope.value, historyScope:'root',
+          snapshot:snapshot.checked, history:!!history?.checked});
+        invalidateReview();
+      }
+      scope.onchange = snapshot.onchange = change;
+      if (history) history.onchange = change;
+      const projectFolder = document.createDocumentFragment();
+      projectFolder.append(scope, folder);
+      cell(projectFolder);
+    } else cell();
+    cell(snapshot);
+    cell(history);
+    picks.push({session, upload, never, scope, snapshot, history});
+    return row;
+  });
+  if (!rows.length) {
+    const empty = document.createElement('tr');
+    const message = empty.insertCell();
+    message.colSpan = 6;
+    message.textContent = 'No sessions in this date range.';
+    rows.push(empty);
   }
-  byId('groups').replaceChildren(...elements);
-  updateButtons();
+  byId('session-rows').replaceChildren(...rows);
+  refresh();
 }
 
 async function loadSessions() {
@@ -198,7 +231,15 @@ async function loadSessions() {
   sessions = result.sessions;
   excluded = new Set(result.excluded);
   const present = new Set(sessions.map(s => s.id));
-  for (const id of selected) if (!present.has(id) || excluded.has(id)) toggle(id, false);
+  for (const id of selected) if (!present.has(id) || excluded.has(id)) selected.delete(id);
+  for (const id of artifactChoices.keys()) if (!present.has(id)) artifactChoices.delete(id);
+  for (const session of sessions) {
+    const choice = artifactChoices.get(session.id);
+    if (!choice) continue;
+    const path = choice.scope === 'cwd' ? session.workingDirectory : session.projectRoot;
+    if (!path) artifactChoices.delete(session.id);
+    else if (!session.hasHistory) choice.history = false;
+  }
   clearReview(); drawSessions(); announce(sessions.length + ' sessions found.');
 }
 
@@ -218,6 +259,117 @@ byId('logout').onclick = () => action(async () => {
   announce('Signed out.');
 });
 byId('refresh').onclick = () => action(loadSessions);
+function reviewText(tag, text, className) {
+  const element = document.createElement(tag);
+  element.textContent = text;
+  if (className) element.className = className;
+  return element;
+}
+
+function reviewFields(fields) {
+  const list = document.createElement('dl');
+  list.className = 'preview-fields';
+  for (const [label, value] of fields) {
+    list.append(reviewText('dt', label), reviewText('dd', value));
+  }
+  return list;
+}
+
+function reviewEntry(title, text, fields = []) {
+  const entry = document.createElement('article');
+  entry.className = 'preview-entry';
+  entry.append(reviewText('h5', title));
+  if (fields.length) entry.append(reviewFields(fields));
+  entry.append(reviewText('pre', text));
+  return entry;
+}
+
+function* reviewBlocks({records, omissions}) {
+  const skippedPaths = new Map((omissions || []).map(({session, artifact, skipped}) =>
+    [session + '/' + artifact, skipped]));
+  for (const [sessionIndex, session] of records.entries()) {
+    const {messages, scan, artifacts = []} = session.record;
+    const heading = document.createElement('header');
+    heading.className = 'preview-session';
+    heading.append(reviewText('h3', session.title), reviewFields([
+      ['Agent', session.agent], ['Project', session.project], ['Session ID', session.session_id],
+      ['Transcript revision', session.revision], ['Betterleaks scan', scan.status],
+      ...(scan.status === 'scanned' ? [['Scanner version', scan.version], ['Findings masked', scan.masked]] : [])
+    ]), reviewText('h4', 'Transcript (' + messages.length + ' messages)'));
+    yield heading;
+    for (const message of messages) yield reviewEntry(message.role, message.content);
+
+    for (const [artifactIndex, artifact] of artifacts.entries()) {
+      const history = artifact.kind === 'history';
+      const heading = document.createElement('div');
+      heading.className = 'preview-artifact';
+      const fields = [
+        ['Folder scope', artifact.scope === 'cwd' ? 'Session working directory' : 'Checkout root'],
+        ['Text entries', artifact.files.length],
+        ...(history ? [['Commit messages', (artifact.commits || []).length]] : [])
+      ];
+      const skipped = Object.entries(artifact.omissions).filter(([, count]) => count);
+      if (skipped.length) fields.push(['Omissions', skipped.map(([reason, count]) => count + ' ' + reason).join(', ')]);
+      heading.append(reviewText('h4', history ? 'Branch history' : 'Current file snapshot'), reviewFields(fields));
+      const examples = skippedPaths.get(sessionIndex + '/' + artifactIndex);
+      if (examples?.length) {
+        const list = document.createElement('ul');
+        for (const {path, reason} of examples) list.append(reviewText('li', path + ' · ' + reason));
+        heading.append(reviewText('p', 'Skipped paths (local only, up to 20 per reason)'), list);
+      }
+      yield heading;
+      for (const commit of artifact.commits || []) {
+        yield reviewEntry('Commit message', commit.message, [['Commit', commit.commit]]);
+      }
+      for (const file of artifact.files) {
+        const fields = history ? [['Commit', file.commit], ['Change', file.change]] : [];
+        yield reviewEntry(file.path, file.text, fields);
+      }
+    }
+  }
+}
+
+function renderReviewRecords(result) {
+  previewObserver?.disconnect();
+  previewObserver = undefined;
+  const records = byId('records');
+  records.replaceChildren();
+  if (!result.records?.length) return;
+
+  const blocks = reviewBlocks(result);
+  const more = reviewText('button', 'Load more preview', 'secondary');
+  more.type = 'button';
+  records.append(more);
+  const observer = typeof IntersectionObserver === 'function' ? new IntersectionObserver(entries => {
+    if (preview === result && document.activeElement !== more && entries.some(entry => entry.isIntersecting)) {
+      appendBatch();
+    }
+  }, {rootMargin: '200px 0px'}) : undefined;
+  previewObserver = observer;
+
+  let next = blocks.next();
+  function appendBatch(focus = false) {
+    observer?.unobserve(more);
+    const fragment = document.createDocumentFragment();
+    const first = next.value;
+    let size = 0;
+    for (let count = 0; !next.done && count < 12 && size < 128 * 1024; count++) {
+      size += next.value.textContent.length;
+      fragment.append(next.value);
+      next = blocks.next();
+    }
+    more.before(fragment);
+    if (focus && first) {
+      first.tabIndex = -1;
+      first.focus();
+    }
+    if (next.done) more.remove();
+    else observer?.observe(more);
+  }
+  more.onclick = () => appendBatch(true);
+  appendBatch();
+}
+
 function drawReview(result) {
   preview = result;
   byId('scan-setup').hidden = !result.scanRequired;
@@ -232,53 +384,7 @@ function drawReview(result) {
     'Basic masking applied. This preview has no Betterleaks scan.' :
     'Betterleaks ' + result.installer.version + ' verified the preview after masking ' +
       result.records.reduce((sum, record) => sum + record.record.scan.masked, 0) + ' finding(s).';
-  byId('records').replaceChildren(...(result.records || []).map((record, sessionIndex) => {
-    const detail = document.createElement('details');
-    const label = document.createElement('summary');
-    label.textContent = record.title + ' · ' + record.record.messages.length + ' messages';
-    const pre = document.createElement('pre');
-    pre.textContent = JSON.stringify(record, null, 2);
-    detail.append(label);
-    const marked = [];
-    function maskingFields(current, path = '') {
-      for (const [key,value] of Object.entries(current)) {
-        const field = path ? path + '.' + key : key;
-        if (typeof value === 'string' && value.includes('[redacted')) marked.push(field);
-        else if (value && typeof value === 'object') maskingFields(value, field);
-      }
-    }
-    maskingFields(record);
-    if (marked.length) {
-      const fields = document.createElement('p');
-      fields.textContent = 'Fields with masking markers · ' + marked.join(', ');
-      detail.append(fields);
-    }
-    for (const [index,artifact] of (record.record.artifacts || []).entries()) {
-      const summary = document.createElement('p');
-      const title = artifact.kind === 'snapshot' ? 'Snapshot' : 'Branch history';
-      const location = artifact.scope === 'cwd' ? 'session directory' : 'checkout root';
-      const omitted = Object.entries(artifact.omissions).filter(([,count]) => count)
-        .map(([reason,count]) => count + ' ' + reason).join(', ');
-      summary.textContent = title + ' · ' + location + ' · ' + artifact.files.length +
-        ' text entries' + (omitted ? ' · Omitted ' + omitted : '');
-      detail.append(summary);
-      const skipped = result.omissions?.find(entry => entry.session === sessionIndex && entry.artifact === index)?.skipped;
-      if (skipped?.length) {
-        const examples = document.createElement('details');
-        const caption = document.createElement('summary');
-        caption.textContent = 'Skipped paths (up to 20 per reason, shown only here)';
-        const list = document.createElement('ul');
-        for (const item of skipped) {
-          const li = document.createElement('li');
-          li.textContent = item.path + ' · ' + item.reason;
-          list.append(li);
-        }
-        examples.append(caption, list);
-        detail.append(examples);
-      }
-    }
-    detail.append(pre); return detail;
-  }));
+  renderReviewRecords(result);
   byId('recipient').textContent = result.records ?
     'Uploading ' + result.records.length + ' session(s) as ' + result.email + '.' : '';
   byId('review').hidden = false; byId('review').scrollIntoView();

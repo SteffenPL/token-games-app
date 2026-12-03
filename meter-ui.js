@@ -8,11 +8,11 @@ function showPage() {
   // Fragments reach the same home document even on a launcher started before
   // the tabs existed. Continue accepting bookmarks to the original paths.
   const name = location.hash.slice(1);
-  const next = ['setup', 'round', 'sessions'].includes(name) ? '/' + name
-    : ['/setup', '/sessions'].includes(location.pathname) ? location.pathname : '/';
+  const next = ['setup', 'agentsview', 'round', 'sessions'].includes(name) ? '/' + name
+    : ['/setup', '/sessions'].includes(location.pathname) ? location.pathname : '/setup';
   if (next === pagePath) return;
   pagePath = next;
-  const href = next === '/' ? '/' : '/#' + next.slice(1);
+  const href = '/#' + next.slice(1);
   for (const link of document.querySelectorAll('.subnav a')) {
     if (link.getAttribute('href') === href) {
       link.setAttribute('aria-current', 'page');

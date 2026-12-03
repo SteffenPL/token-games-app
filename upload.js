@@ -110,27 +110,32 @@ async function prepare(run, id) {
   return payload;
 }
 
-async function checkoutRoot(folder) {
+async function checkoutInfo(folder) {
+  const env = {...process.env, GIT_OPTIONAL_LOCKS:'0'};
+  for (const key of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR', 'GIT_PREFIX']) delete env[key];
+  const options = {timeout:1500, maxBuffer:8192, windowsHide:true, env};
+  const read = async (...args) => (await git('git', ['-C', folder, ...args], options)).stdout.trimEnd();
   try {
-    const {stdout} = await git('git', ['-C', folder, 'rev-parse', '--show-toplevel'], {
-      timeout: 1500, maxBuffer: 8192, windowsHide: true,
-      env: {...process.env, GIT_OPTIONAL_LOCKS: '0'}
-    });
-    const root = stdout.trimEnd();
-    if (path.isAbsolute(root)) return root;
+    const root = await read('rev-parse', '--show-toplevel');
+    if (path.isAbsolute(root)) {
+      const head = await read('rev-parse', '--verify', 'HEAD^{commit}').catch(() => '');
+      return {root, hasHistory:!!head};
+    }
   } catch {}
-  return folder;
+  return {root:folder, hasHistory:false};
 }
 
 // Display names can collide. Resolve each working directory once and group by
 // its checkout root, falling back to an exact absolute directory for non-Git projects.
-async function groupSessions(sessions, resolveRoot = checkoutRoot) {
+async function groupSessions(sessions, resolveCheckout = checkoutInfo) {
   const roots = new Map();
   const rows = [];
   for (const session of sessions) {
     const folder = [session.folder, session.project].find(value => typeof value === 'string' && path.isAbsolute(value));
-    if (folder && !roots.has(folder)) roots.set(folder, await resolveRoot(folder));
-    rows.push({...session, projectRoot: roots.get(folder) || ''});
+    if (folder && !roots.has(folder)) roots.set(folder, await resolveCheckout(folder));
+    const checkout = roots.get(folder);
+    const workingDirectory = path.isAbsolute(session.folder || '') ? session.folder : '';
+    rows.push({...session, workingDirectory, projectRoot:checkout?.root || '', hasHistory:checkout?.hasHistory || false});
   }
   return rows;
 }
@@ -282,17 +287,22 @@ function createUploadHandler({listSessions, run, hubOrigin, scan, install = inst
           const choice = choices.find(choice => choice.id === id);
           if (choice) {
             const source = sessions.find(session => session.id === id);
-            const folder = choice.scope === 'cwd' ? source?.folder : source?.projectRoot;
-            if (typeof folder !== 'string' || !path.isAbsolute(folder))
-              throw new UploadError('The selected session has no available working directory.');
-            const canonical = await fs.realpath(folder).catch(() => path.resolve(folder));
+            if (choice.history && !source?.hasHistory)
+              throw new UploadError('The selected session has no Git history. Refresh and review again.', 409);
             for (const kind of ['snapshot','history']) {
+              if (!choice[kind]) continue;
+              // New clients explicitly select repository-wide history. Keep older scoped previews narrow.
+              const scope = kind === 'history' && choice.historyScope === 'root' ? 'root' : choice.scope;
+              const folder = scope === 'cwd' ? source?.workingDirectory : source?.projectRoot;
+              if (typeof folder !== 'string' || !path.isAbsolute(folder))
+                throw new UploadError('The selected session has no available working directory.');
+              const canonical = await fs.realpath(folder).catch(() => path.resolve(folder));
               const key = kind + '\0' + canonical;
-              if (!choice[kind] || collected.has(key)) continue;
+              if (collected.has(key)) continue;
               collected.add(key);
               record.record.artifacts ??= [];
               const skipped = [];
-              const artifact = await collectArtifact(kind, choice.scope, canonical, redact, skipped);
+              const artifact = await collectArtifact(kind, scope, canonical, redact, skipped);
               if (artifact.error) throw new UploadError(artifact.error, 413);
               omissions.push({session:records.length, artifact:record.record.artifacts.length, skipped});
               record.record.artifacts.push(artifact);

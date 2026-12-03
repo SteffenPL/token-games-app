@@ -120,8 +120,7 @@ function parseHistory(stdout, skip, addCommit) {
 }
 
 async function history(folder, add, skip, addCommit) {
-  // Pin HEAD once. Reflogs, other refs and detached revisions are outside this selection.
-  await git(folder, ['symbolic-ref', '--quiet', 'HEAD']);
+  // Pin the checked-out revision once and walk only its reachable history.
   const {stdout: head} = await git(folder, ['rev-parse', '--verify', 'HEAD^{commit}']);
   const deadline = Date.now() + 30000;
   async function read(args, input) {

@@ -33,19 +33,19 @@ dialog input { margin-bottom:.7rem }
 <script defer src="/session-dates.js"></script>
 <script defer src="/meter-ui.js"></script>
 <link rel="stylesheet" href="/shell.css"><script defer src="/navigation.js"></script></head><body><a class="skip" href="#page-heading">Skip to content</a><header class="mast"><div class="brand">Token Games <span class="place">On this laptop</span></div><a class="bridge" data-hub-path="/" hidden>Online hub</a></header><nav class="subnav" aria-label="Local workspace pages">
-<a href="/">AgentsView</a><a href="/#setup">Setup</a><a href="/#round">Round meter</a><a href="/#sessions">Session info</a><a href="/uploads">Session upload</a>
+<a href="/#setup">Setup</a><a href="/#agentsview">AgentsView</a><a href="/#round">Capture</a><a href="/#sessions">Session info</a><a href="/uploads">Session upload</a>
 </nav>
 <main id="main"><h1 id="page-heading" tabindex="-1"></h1>
 <p id="setup-notice" hidden>Metering needs attention. <a href="/#setup">Open setup</a></p>
 
-<section data-page="/" hidden class="feature" aria-label="AgentsView controls">
+<section data-page="/agentsview" hidden class="feature" aria-label="AgentsView controls">
 <div class="row"><h2>Local session browser</h2><a class="button" id="agentsview-open" target="_blank" rel="noopener noreferrer" hidden>Open AgentsView ↗</a></div>
 <p>Browse agent sessions and explore usage on this laptop.</p>
 <p id="daemon-state" role="status">Checking AgentsView…</p>
 <button type="button" id="daemon-start" hidden>Start daemon and UI</button>
 <button class="secondary" type="button" id="daemon-stop" hidden>Stop daemon and UI</button>
 </section>
-<div data-page="/" hidden class="hub-links"><section><h2><a href="/#round">Round meter</a></h2><p>Capture laptop-wide spend and submit a round total.</p></section>
+<div data-page="/agentsview" hidden class="hub-links"><section><h2><a href="/#round">Capture</a></h2><p>Capture laptop-wide spend and submit a round total.</p></section>
 <section><h2><a href="/#sessions">Session info</a></h2><p>Inspect per-session costs or <a href="/uploads">select sessions to upload</a>.</p></section></div>
 <section data-page="/round" hidden class="feature" aria-labelledby="capture-heading">
 <div class="row"><h2 id="capture-heading">Round spend</h2>
@@ -67,7 +67,7 @@ dialog input { margin-bottom:.7rem }
 <p id="readiness" role="status"></p>
 <button type="button" id="setup-action" hidden></button>
 <details id="install"><summary>Manual AgentsView command</summary><pre><code id="manual-command"></code></pre></details>
-<small>The daemon keeps running after you close npm. Stop it with <code>agentsview daemon stop</code>.</small></section>
+<small>The daemon keeps running after you close npm. Stop it with <code>agentsview daemon stop</code>.</small><p><a class="button" href="/#agentsview">Continue to AgentsView</a></p></section>
 <section data-page="/sessions" hidden aria-labelledby="sessions-heading">
 <div class="row"><h2 id="sessions-heading">Session costs</h2>
 <button type="button" id="refresh">Refresh all sessions</button></div>

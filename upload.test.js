@@ -5,6 +5,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const os = require('node:os');
 const {once} = require('node:events');
+const {execFileSync} = require('node:child_process');
 const {createUploadHandler, prepare, groupSessions} = require('./upload');
 
 async function serve(t, handler) {
@@ -102,8 +103,32 @@ test('project snapshots group by checkout root, keeping same-named repositories 
   const a = path.resolve('one/demo');
   const b = path.resolve('two/demo');
   const rows = [a, path.join(a, 'src'), b, ''].map(folder => ({project:'demo',folder}));
-  const groups = await groupSessions(rows, async folder => folder === rows[1].folder ? a : folder);
+  const groups = await groupSessions(rows, async folder => ({root:folder === rows[1].folder ? a : folder, hasHistory:true}));
   assert.deepEqual(groups.map(row => row.projectRoot), [a, a, b, '']);
+  assert.deepEqual(groups.map(row => row.hasHistory), [true, true, true, false]);
+});
+
+test('project choices expose Git history for any checkout with a committed revision', async t => {
+  const root = await temporaryExclusions(t);
+  const checkout = path.join(root, 'checkout');
+  const folder = path.join(checkout, 'src');
+  await fs.mkdir(folder, {recursive:true});
+  const git = (...args) => execFileSync('git', ['-C', checkout, ...args], {stdio:'pipe'});
+  const list = () => groupSessions([{folder}, {folder:root}]);
+
+  git('init', '--quiet');
+  let rows = await list();
+  assert.deepEqual(rows.map(row => row.projectRoot), [await fs.realpath(checkout), root]);
+  assert.deepEqual(rows.map(row => row.hasHistory), [false, false]);
+
+  git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.test',
+    'commit', '--quiet', '--allow-empty', '--no-gpg-sign', '-m', 'First commit');
+  rows = await list();
+  assert.deepEqual(rows.map(row => row.hasHistory), [true, false]);
+
+  git('checkout', '--quiet', '--detach');
+  rows = await list();
+  assert.deepEqual(rows.map(row => row.hasHistory), [true, false]);
 });
 
 test('scanner bypass is bound to one frozen preview and demands explicit confirmation', async t => {
