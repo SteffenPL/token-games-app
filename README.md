@@ -1,15 +1,18 @@
 # Token Games on your laptop
 
-Download the ZIP from the signed-in hub and extract its `app` folder, or clone the standalone repository:
+The [hub Setup page](https://token-games.exe.xyz/) has the one-command installer and the manual commands for macOS, Linux and Windows. The installer downloads this app, sets up missing tools, and starts it.
+
+For manual setup, install Node.js 22+ (including npm) and AgentsView, then start the daemon with `agentsview daemon start`. To get and start the app:
 
 ```sh
 git clone https://github.com/SteffenPL/token-games-app.git
 cd token-games-app
+npm run start
 ```
 
-In the extracted app or cloned repository, run **`bash start.sh` on Linux or macOS** or **`powershell -ExecutionPolicy Bypass -File .\start.ps1` on Windows**. The launcher checks for Node.js 22+ with npm, a compatible AgentsView CLI and the Betterleaks upload scanner. It uses nvm on Unix and WinGet on Windows for missing Node.js. Git is needed for cloning and optional project exports.
+If you downloaded the workspace ZIP, extract it and run `npm run start` in its `app` folder instead. On Windows PowerShell, use `npm.cmd run start`. Git enables optional project exports. Betterleaks can be installed when reviewing an upload.
 
-If Node.js and AgentsView are already installed, run `npm run start`. Open the loopback URL it prints. The app prefers port 4173 and selects another free port if necessary. The app opens on Setup. The AgentsView tab links to the session browser and controls its daemon. The daemon serves both the UI and API. Closing npm leaves it running. From an SSH tunnel, forward the AgentsView port as well as the app port to browse its UI.
+Open the loopback URL it prints. The app prefers port 4173 and selects another free port if necessary. The app opens on Setup. The AgentsView tab links to the session browser and controls its daemon. The daemon serves both the UI and API. Closing npm leaves it running. From an SSH tunnel, forward the AgentsView port as well as the app port to browse its UI.
 
 ## Measure spend
 
