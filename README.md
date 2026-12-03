@@ -1,18 +1,25 @@
 # Token Games on your laptop
 
-The [hub Setup page](https://token-games.exe.xyz/) has the one-command installer and the manual commands for macOS, Linux and Windows. The installer downloads this app, sets up missing tools, and starts it.
+The [hub Setup page](https://token-games.exe.xyz/) has the one-command installer and the manual commands for macOS, Linux and Windows. The installer downloads this app, sets up missing tools, installs the `tg` command for your user, and starts the app.
 
 For manual setup, install Node.js 22+ (including npm) and AgentsView, then start the daemon with `agentsview daemon start`. To get and start the app:
 
 ```sh
 git clone https://github.com/SteffenPL/token-games-app.git
 cd token-games-app
+npm run install-cli
 npm run start
 ```
 
-On Windows PowerShell, use `npm.cmd run start`. Git enables optional project exports. Betterleaks can be installed when reviewing an upload.
+On Windows PowerShell, use `npm.cmd` for both commands. Git enables optional project exports. Betterleaks can be installed when reviewing an upload.
 
 Open the loopback URL it prints. The app prefers port 4173 and selects another free port if necessary. The app opens on Setup. The AgentsView tab links to the session browser and controls its daemon. The daemon serves both the UI and API. Closing npm leaves it running. From an SSH tunnel, forward the AgentsView port as well as the app port to browse its UI.
+
+## Use LunaRoute from a terminal
+
+Open a new terminal after installing `tg`. Run `tg login` and paste the key issued on the hub’s [LunaRoute page](https://token-games.exe.xyz/lunaroute). The page has an example decision request. Pass a JSON request on standard input to `tg decide` to get the answers as JSON. On macOS or Linux, use `tg decide < request.json`. In Windows PowerShell, use `Get-Content -Raw request.json | tg decide`.
+
+Each completed System One request contributes one content-free receipt under `~/.token-games/decision-receipts`. Capture counts the answers and the provider’s reported input/output tokens using the request completion time. The reference estimate is $0.038 per million input tokens for clef-flash and $0.035 for djev, with free output. Missing usage makes the capture partial or unavailable. Unknown request outcomes are recorded without a retry. The decision game fee multiplies this estimate by `TOKEN_GAMES_DECISION_MULTIPLIER` (a nonnegative whole number, default 1, set when starting the app). Round submissions use the combined AgentsView and decision reference estimate. Keep agent tools calling `tg decide` directly so a second adapter does not report the same System One usage as agent spend.
 
 ## Measure spend
 
