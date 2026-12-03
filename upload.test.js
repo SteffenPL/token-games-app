@@ -1,0 +1,169 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const http = require('node:http');
+const {once} = require('node:events');
+const {createUploadHandler, prepare, groupSessions} = require('./upload');
+
+async function serve(t, handler) {
+  const server = http.createServer(handler);
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => { server.closeAllConnections(); server.close(); });
+  return 'http://127.0.0.1:' + server.address().port;
+}
+
+function archive() {
+  const rows = new Map([['one','first message'],['two','second message']]);
+  async function run(args) {
+    const [command, sub, id] = args;
+    if (command === 'source') return;
+    if (sub === 'get') return {id, transcript_revision: 'rev', display_name:id, agent:'test',
+      project:'repo', message_count:1};
+    if (sub === 'messages') return {transcript_revision:'rev',count:1,
+      messages:[{ordinal:0,role:'user',content:rows.get(id),thinking_text:'excluded internal field'}]};
+  }
+  return {rows, run};
+}
+
+test('preview freezes exact selected records, supports retry, and never sends local credentials or unselected transcripts in an upload', async t => {
+  let stored = [];
+  let failOnce = true;
+  const calls = [];
+  const hubOrigin = await serve(t, async (req,res) => {
+    let text = '';
+    for await (const chunk of req) text += chunk;
+    const body = JSON.parse(text);
+    calls.push(req.url);
+    if (req.url === '/api/local/login') {
+      assert.deepEqual(body,{email:'a@example.test',password:'test'});
+      res.end(JSON.stringify({email:body.email,token:'fake-fixture'}));
+    } else if (req.url === '/api/local/logout') {
+      assert.equal(req.headers.authorization, 'Bearer fake-fixture'); res.writeHead(204).end();
+    } else {
+      assert.equal(req.url,'/api/uploads');
+      assert.equal(req.headers.authorization, 'Bearer fake-fixture');
+      if (stored.length === 1 && failOnce) { failOnce = false; res.writeHead(503).end(); return; }
+      stored.push(body); res.end('{"id":1}');
+    }
+  });
+  const {rows, run} = archive();
+  const image = Buffer.alloc(96 * 1024, 0xfb).toString('base64');
+  rows.set('one', `api_key=sensitive-example image=data:image/png;base64,${image} done`);
+  rows.set('three','unselected transcript');
+  const local = await serve(t,createUploadHandler({hubOrigin,run,scan:async()=>({version:'1.10.1',findings:[]}),listSessions:async()=>[...rows.keys()].map(id=>({id}))}));
+  const post = async (action,body) => {
+    const r = await fetch(local + '/api/uploads/' + action, {method:'POST',body:JSON.stringify(body)});
+    return {status:r.status,body:await r.json()};
+  };
+  assert.equal((await post('list',{})).body.sessions.length,3);
+  assert.equal((await post('prepare',{ids:['one']})).status,401);
+  assert.deepEqual(calls,[]);
+  const login = await post('login',{email:'a@example.test',password:'test'});
+  assert.deepEqual(login.body,{email:'a@example.test'});
+  const preview = (await post('prepare',{ids:['one','two']})).body;
+  assert.equal(preview.records.length,2);
+  assert.equal(preview.records[0].record.messages[0].content,'api_key=[redacted] image=data:image/png;base64,[large Base64 omitted] done');
+  assert.ok(rows.get('one').includes(image));
+  assert.deepEqual(calls,['/api/local/login']);
+  rows.set('two','unreviewed changes');
+  assert.equal((await post('confirm',{key:'other'})).status,409);
+  const partial = await post('confirm',{key:preview.key});
+  assert.equal(partial.body.uploaded,1);
+  const retry = await post('confirm',{key:preview.key});
+  assert.equal(retry.body.uploaded,2);
+  assert.deepEqual(stored,preview.records);
+  assert.doesNotMatch(JSON.stringify(stored),/unreviewed|unselected|sensitive-example|excluded internal field|fake-fixture/);
+  assert.equal((await post('confirm',{key:preview.key})).status,409);
+  await post('logout',{});
+  assert.equal((await post('prepare',{ids:['two']})).status,401);
+});
+
+test('preparation refuses changing transcripts and invalid argument IDs', async () => {
+  const {run} = archive();
+  await assert.rejects(prepare(async args => {
+    const value = await run(args);
+    if (args[1] === 'messages') value.transcript_revision = 'newer';
+    return value;
+  }, 'one'), /session changed/);
+  await assert.rejects(prepare(run,'--bad'), /Invalid session selection/);
+});
+
+test('project snapshots group by checkout root, keeping same-named repositories separate', async () => {
+  const path = require('node:path');
+  const a = path.resolve('one/demo');
+  const b = path.resolve('two/demo');
+  const rows = [a, path.join(a, 'src'), b, ''].map(folder => ({project:'demo',folder}));
+  const groups = await groupSessions(rows, async folder => folder === rows[1].folder ? a : folder);
+  assert.deepEqual(groups.map(row => row.projectRoot), [a, a, b, '']);
+});
+
+test('scanner bypass is bound to one frozen preview and demands explicit confirmation', async t => {
+  const sent = [];
+  const hubOrigin = await serve(t, async (req,res) => {
+    if (req.url === '/api/local/login') return res.end('{"email":"a@example.test","token":"fixture"}');
+    let raw = '';
+    for await (const chunk of req) raw += chunk;
+    sent.push(JSON.parse(raw));
+    res.end('{"id":1}');
+  });
+  const {run,rows} = archive();
+  const blob = Buffer.alloc(4096, 0xff).toString('base64url');
+  rows.set('one', `password=private-basic-value blob=${blob}`);
+  let scanCalls = 0;
+  const local = await serve(t, createUploadHandler({
+    hubOrigin, run, scan:async () => { scanCalls++; throw new Error('Missing scanner'); }
+  }));
+  const post = async (action,body) => {
+    const response = await fetch(local + '/api/uploads/' + action, {method:'POST',body:JSON.stringify(body)});
+    return {status:response.status,...await response.json()};
+  };
+  await post('login',{email:'a@example.test',password:'test'});
+  const blocked = await post('prepare',{ids:['one']});
+  assert.equal(blocked.scanRequired,true);
+  assert.equal((await post('confirm',{key:blocked.key,confirmUnscanned:true})).status,409);
+  const first = await post('bypass',{key:blocked.key});
+  assert.deepEqual(first.records[0].record.scan,{status:'bypassed'});
+  assert.equal((await post('confirm',{key:first.key})).status,409);
+  assert.deepEqual(sent,[]);
+  const second = await post('prepare',{ids:['one','two']});
+  assert.equal((await post('bypass',{key:blocked.key})).status,409);
+  assert.equal((await post('confirm',{key:first.key,confirmUnscanned:true})).status,409);
+  const reviewed = await post('bypass',{key:second.key});
+  rows.set('one','unreviewed changes');
+  await post('confirm',{key:reviewed.key,confirmUnscanned:true});
+  assert.equal(sent.length,2);
+  assert.deepEqual(sent,reviewed.records);
+  assert.equal(sent[0].record.messages[0].content,'password=[redacted] blob=[large Base64 omitted]');
+  const beforeBypass = scanCalls;
+  const intentional = await post('prepare',{ids:['one'],bypassScan:true});
+  assert.equal(scanCalls,beforeBypass);
+  assert.equal(intentional.records[0].record.scan.status,'bypassed');
+  assert.equal((await post('confirm',{key:intentional.key})).status,409);
+});
+
+test('Betterleaks findings are masked before the projection and serialized record are verified', async () => {
+  const {maskAndScan} = require('./upload-scan');
+  const record = {record:{messages:[{content:'marker synthetic-secret'}],
+    artifacts:[{files:[{path:'synthetic-secret.txt',text:'marker synthetic-secret'}]}]}};
+  const scans = [];
+  const result = await maskAndScan(record, async text => {
+    scans.push(text);
+    return {version:'1.10.1', findings: text.includes('synthetic-secret') ?
+      [{secret:'synthetic-secret',start:1,end:1}] : []};
+  });
+  assert.deepEqual(result,{status:'scanned',version:'1.10.1',masked:1});
+  assert.equal(scans.length,3);
+  assert.equal(scans.at(-1),JSON.stringify(record));
+  assert.doesNotMatch(scans.at(-1), /synthetic-secret/);
+});
+
+test('wrapped Base64 is compacted while small encodings and surrounding text survive', async () => {
+  const {rows, run} = archive();
+  const blob = Buffer.alloc(5000, 0xac).toString('base64');
+  for (const width of [64, 76]) {
+    const wrapped = blob.match(new RegExp('.{1,' + width + '}', 'g')).join('\r\n');
+    rows.set('one', 'example YWJj data:image/png;base64,' + wrapped + '\nafter.');
+    const payload = await prepare(run, 'one');
+    assert.equal(payload.record.messages[0].content, 'example YWJj data:image/png;base64,[large Base64 omitted]\nafter.');
+  }
+});

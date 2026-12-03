@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Session uploads · Token Games</title><link rel="stylesheet" href="/upload.css"><script defer src="/session-dates.js"></script><script defer src="/upload-ui.js"></script><link rel="stylesheet" href="/shell.css"><script defer src="/navigation.js"></script></head>
+<body><a class="skip" href="#main">Skip to content</a><header class="mast"><div class="brand">Token Games <span class="place">On this laptop</span></div><a class="bridge" data-hub-path="/" hidden>Online hub</a></header><nav class="subnav" aria-label="Local workspace pages">
+<a href="/">AgentsView</a><a href="/#setup">Setup</a><a href="/#round">Round meter</a><a href="/#sessions">Session info</a><a href="/uploads" aria-current="page">Session upload</a>
+</nav>
+<main id="main"><h1>Session uploads</h1><p>Choose which transcripts and project files your organizers can read.</p>
+<section aria-label="Hub account"><h2>Hub account</h2><p id="destination"></p><p><a data-hub-path="/uploads" hidden>View uploaded sessions on the hub ↗</a></p>
+<form id="login"><label>Email<input name="email" type="email" autocomplete="username" required></label>
+<label>Password<input name="password" type="password" autocomplete="current-password" required></label>
+<button>Sign in</button></form><div id="account" hidden><span id="identity"></span> <button id="logout">Sign out</button></div></section>
+<section><h2>Select sessions</h2><p>Choose individual sessions or the current sessions in a project. Future sessions require a new selection.</p>
+<div id="session-dates"></div><button id="refresh">Refresh session list</button><div id="groups"></div><button id="prepare" disabled>Review selection</button> <button class="secondary" id="prepare-unscanned" disabled>Prepare without Betterleaks</button></section>
+<section id="review" hidden><h2>Review upload</h2><p id="recipient"></p><p>Inspect the exact data below. Common credential patterns are masked, but personal information and other secrets may still appear.</p>
+<div id="scan-setup" hidden><p>Betterleaks is unavailable or could not verify this preview.</p>
+<p><a id="scanner-release" target="_blank" rel="noopener noreferrer">Download Betterleaks</a> and put the executable on your PATH.</p>
+<button id="install-scanner">Install and scan</button> <button id="rescan">Retry scan</button>
+<button id="bypass">Review with basic masking only</button></div>
+<p id="scan-status"></p>
+<label id="unscanned" hidden><input type="checkbox" id="confirm-unscanned"> I reviewed this selection and agree to upload it without a Betterleaks scan.</label>
+<div id="records"></div><button id="confirm">Upload reviewed sessions</button> <button class="secondary" id="discard">Discard preview</button></section>
+<p id="status" role="status" aria-live="polite"></p></main></body></html>

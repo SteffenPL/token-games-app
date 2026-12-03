@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Local workspace · Token Games</title>
+<style>
+* { box-sizing: border-box }
+body { background: #f5f2ea; color: #1a1a1a; font: 1.05rem/1.55 Inter,system-ui,sans-serif; max-width: 75rem; margin: auto; padding: clamp(1rem,5vw,4rem) }
+header,section { padding: 1rem 0; border-bottom: 1px solid #cbc7bd }
+header { display:flex; align-items:center; justify-content:space-between }
+h1,h2 { font-family: Optima,Georgia,serif; font-weight:400; line-height:1.08 }
+h1 { margin:1em 0 .7em; font-size:clamp(3rem,8vw,6rem); letter-spacing:-.045em }
+h2 { font-size:2rem }
+label,input { display:block }
+input { width:min(100%,25rem); padding:.7rem; font:inherit; background:#fffdf7; border:1px solid #716e65 }
+button { background:#222822; color:white; padding:.7rem 1.3rem; border:0; font:inherit; cursor:pointer }
+a { color:#374f35 }
+.errorlist { color:#84231a }
+button:hover {background:#384736}
+button:disabled {opacity:.55;cursor:wait}
+.row {display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap}
+.round {background:#e8ece0;border-left:4px solid #374f35;padding:1rem 1.4rem;margin:1rem 0}
+.round strong {font:400 clamp(2rem,5vw,3rem)/1.25 Optima,Georgia,serif}
+.status {color:#57584e;font-size:.95rem}
+.table-scroll {overflow:auto}
+table {border-collapse:collapse;width:100%;text-align:left}
+td,th {padding:.7rem .6rem;border-top:1px solid #cbc7bd;vertical-align:top}
+td:first-child {overflow-wrap:anywhere;min-width:10rem}
+td:last-child,th:last-child{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+[hidden] {display:none !important}
+@media(max-width:40rem){body{font-size:1rem}.project{display:none}td,th{padding:.6rem .25rem}}
+details {margin-top:.6rem} details pre {overflow-x:auto;background:#fffdf7;padding:.75rem}
+summary {cursor:pointer}
+.checks {list-style:none;padding:0}.checks li {display:flex;gap:1rem;flex-wrap:wrap;margin:.4rem 0}.checks b {min-width:9rem}.checks .ok {color:#374f35} small {display:block;margin-top:.7rem}
+dialog { max-width:min(42rem, calc(100% - 2rem)); width:100%; background:#f5f2ea; color:inherit; border:1px solid #716e65; padding:clamp(1rem,4vw,2rem) }
+dialog::backdrop { background:#22282299 }
+dialog h2 { margin-top:0 }
+dialog input { margin-bottom:.7rem }
+#round-session-picker { display:block; width:min(100%,25rem); margin:.4rem 0 .7rem; font:inherit; background:#fffdf7 }
+#round-arithmetic button { background:transparent; color:#374f35; padding:.25rem .5rem; text-decoration:underline }
+#session-dates {display:flex;gap:.7rem;align-items:end;flex-wrap:wrap} #session-dates :is(input,select) {display:block;width:auto;font:inherit;padding:.25rem} [hidden] {display:none !important}
+</style>
+<script defer src="/session-dates.js"></script>
+<script defer src="/meter-ui.js"></script>
+<link rel="stylesheet" href="/shell.css"><script defer src="/navigation.js"></script></head><body><a class="skip" href="#page-heading">Skip to content</a><header class="mast"><div class="brand">Token Games <span class="place">On this laptop</span></div><a class="bridge" data-hub-path="/" hidden>Online hub</a></header><nav class="subnav" aria-label="Local workspace pages">
+<a href="/">AgentsView</a><a href="/#setup">Setup</a><a href="/#round">Round meter</a><a href="/#sessions">Session info</a><a href="/uploads">Session upload</a>
+</nav>
+<main id="main"><h1 id="page-heading" tabindex="-1"></h1>
+<p id="setup-notice" hidden>Metering needs attention. <a href="/#setup">Open setup</a></p>
+
+<section data-page="/" hidden class="feature" aria-label="AgentsView controls">
+<div class="row"><h2>Local session browser</h2><a class="button" id="agentsview-open" target="_blank" rel="noopener noreferrer" hidden>Open AgentsView ↗</a></div>
+<p>Browse agent sessions and explore usage on this laptop.</p>
+<p id="daemon-state" role="status">Checking AgentsView…</p>
+<button type="button" id="daemon-start" hidden>Start daemon and UI</button>
+<button class="secondary" type="button" id="daemon-stop" hidden>Stop daemon and UI</button>
+</section>
+<div data-page="/" hidden class="hub-links"><section><h2><a href="/#round">Round meter</a></h2><p>Capture laptop-wide spend and submit a round total.</p></section>
+<section><h2><a href="/#sessions">Session info</a></h2><p>Inspect per-session costs or <a href="/uploads">select sessions to upload</a>.</p></section></div>
+<section data-page="/round" hidden class="feature" aria-labelledby="capture-heading">
+<div class="row"><h2 id="capture-heading">Round spend</h2>
+<div>
+<button type="button" id="capture-button" disabled>Start capture</button>
+<button type="button" id="review-round" hidden>Review and submit</button>
+</div></div>
+<p>Measure all metered activity on this laptop during a round, including workers and background sessions.</p>
+<div class="round" id="round" hidden><div id="capture-period"></div><strong id="capture-total"></strong>
+<div class="status" id="capture-asof"></div></div>
+<p class="status" role="status" id="capture-status"></p>
+</section>
+<section data-page="/setup" hidden><div class="row"><h2>Workspace requirements</h2><button class="secondary" type="button" id="check-status">Check status</button></div><p id="setup-summary" role="status">Checking…</p>
+
+<ul class="checks">
+<li><b>Node.js</b><span id="node-check">Checking…</span></li>
+<li><b>AgentsView CLI</b><span id="cli-check">Checking…</span></li>
+<li><b>Local server</b><span id="server-check">Checking…</span></li></ul>
+<p id="readiness" role="status"></p>
+<button type="button" id="setup-action" hidden></button>
+<details id="install"><summary>Manual AgentsView command</summary><pre><code id="manual-command"></code></pre></details>
+<small>The daemon keeps running after you close npm. Stop it with <code>agentsview daemon stop</code>.</small></section>
+<section data-page="/sessions" hidden aria-labelledby="sessions-heading">
+<div class="row"><h2 id="sessions-heading">Session costs</h2>
+<button type="button" id="refresh">Refresh all sessions</button></div>
+<div id="session-dates"></div>
+<p>Lifetime USD estimates. Each session shows its own spend, with workers listed separately.</p>
+<p class="status" id="session-status" role="status"></p>
+<div class="table-scroll"><table hidden id="sessions"><thead><tr><th>Session</th><th>Agent</th><th class="project">Project</th><th>Estimated USD</th></tr></thead>
+<tbody></tbody></table></div></section>
+</main>
+<dialog id="round-review" aria-labelledby="round-review-title">
+<h2 id="round-review-title">Review round submission</h2>
+<label for="round-title">Round title</label>
+<input id="round-title" maxlength="512" required>
+<p id="round-review-period"></p>
+<details id="round-extras">
+<summary>Add session spend from before Start</summary>
+<p>Each session contributes its own earlier metered spend. Select workers separately.</p>
+<div id="round-dates"></div>
+<label for="round-session-picker">Sessions and lifetime estimates</label>
+<select id="round-session-picker" multiple size="4"></select>
+<p class="status" id="round-picker-status" role="status"></p>
+<button type="button" id="add-round-sessions" disabled>Add selected sessions</button>
+</details>
+<ul id="round-arithmetic"></ul>
+<p id="round-review-total"></p>
+<p>The hub receives the title, total USD and coverage.</p>
+<p id="round-account"></p>
+<form id="round-login" hidden>
+<label for="round-email">Hub email</label>
+<input id="round-email" name="email" type="email" autocomplete="username" required>
+<label for="round-password">Hub password</label>
+<input id="round-password" name="password" type="password" autocomplete="current-password" required>
+<button type="submit">Sign in</button>
+</form>
+<p class="status" id="round-review-status" role="status"></p>
+<div class="row">
+<button type="button" id="cancel-round">Cancel</button>
+<button type="button" id="confirm-round" disabled>Confirm submission</button>
+</div>
+</dialog>
+</body></html>

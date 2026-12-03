@@ -1,0 +1,109 @@
+const http = require('node:http');
+const fs = require('node:fs');
+const path = require('node:path');
+const { createMeter, listSessions, run, syncLocal } = require('./meter');
+const { createUploadHandler, readBody } = require('./upload');
+const { createRoundReview } = require('./round');
+
+const { createSetup } = require('./status');
+const setup = createSetup();
+
+const host = '127.0.0.1';
+const requestedPort = process.env.PORT;
+const port = Number(requestedPort || 4173);
+async function readAgentsView(args) {
+  if (setup.paused()) throw new Error('AgentsView is stopped. Start it from the AgentsView tab.');
+  return run(args);
+}
+const meter = createMeter(readAgentsView);
+const configFile = path.join(__dirname, 'hub-config.json');
+const hubOrigin = process.env.TOKEN_GAMES_HUB_URL ||
+  (fs.existsSync(configFile) ? JSON.parse(fs.readFileSync(configFile, 'utf8')).origin : 'https://token-games.exe.xyz');
+const uploads = createUploadHandler({ run: readAgentsView, hubOrigin, listSessions: async range => {
+  await syncLocal(readAgentsView);
+  return listSessions(readAgentsView, range);
+} });
+const rounds = createRoundReview({
+  meter, submitRound: payload => uploads.submitRound(payload), accountEmail: () => uploads.accountEmail(),
+});
+
+function json(response, code, value) {
+  response.writeHead(code, { 'Content-Type': 'application/json' });
+  response.end(JSON.stringify(value));
+}
+
+const files = { '/shell.css': 'shell.css', '/navigation.js': 'navigation.js', '/': 'index.html', '/index.html': 'index.html', '/setup': 'index.html', '/sessions': 'index.html', '/meter-ui.js': 'meter-ui.js', '/session-dates.js': 'session-dates.js' };
+const actions = new Map([
+  ['/api/status', () => setup.begin('check')], ['/api/setup/start', () => setup.begin('start')],
+  ['/api/setup/stop', () => setup.begin('stop')], ['/api/setup/install', () => setup.begin('install')], ['/api/sessions/refresh', meter.refresh], ['/api/capture/start', rounds.start],
+  ['/api/capture/stop', meter.stop], ['/api/capture/sample', meter.sample],
+]);
+
+const server = http.createServer(async (request, response) => {
+  const authority = request.headers.host;
+  if (![host, 'localhost'].some(name => authority === name + ':' + server.address().port) ||
+      (request.headers.origin && request.headers.origin !== 'http://' + authority)) {
+    return json(response, 403, { error: 'Open the workspace on localhost.' });
+  }
+  response.setHeader('Cache-Control', 'no-store');
+  response.setHeader('X-Content-Type-Options', 'nosniff');
+  response.setHeader('X-Frame-Options', 'DENY');
+  response.setHeader('Referrer-Policy', 'no-referrer');
+  if (request.method === 'POST' && (request.headers.origin !== 'http://' + authority ||
+      request.headers['content-type']?.split(';')[0] !== 'application/json')) {
+    return json(response, 403, { error: 'Use the workspace to perform this action.' });
+  }
+  try {
+    if (request.method === 'GET' && Object.hasOwn(files, request.url)) {
+      const file = files[request.url];
+      const content = await fs.promises.readFile(path.join(__dirname, file));
+      response.writeHead(200, { 'Content-Type': file.endsWith('.css') ? 'text/css' : file.endsWith('.js') ? 'text/javascript' : 'text/html; charset=utf-8' });
+      return response.end(content);
+    }
+    if (request.method === 'GET' && request.url === '/api/status') return json(response, 200, setup.snapshot());
+    if (request.method === 'GET' && request.url === '/api/capture') return json(response, 200, meter.state());
+    if (request.method === 'GET' && request.url === '/api/capture/review') return json(response, 200, rounds.state());
+    if (request.method === 'POST' && request.url === '/api/capture/review') {
+      return json(response, 200, await rounds.prepare((await readBody(request)).ids));
+    }
+    if (request.method === 'POST' && request.url === '/api/capture/submit') {
+      return json(response, 200, await rounds.submit(await readBody(request)));
+    }
+    const [route, query] = request.url.split('?');
+    if (request.method === 'POST' && actions.has(route)) {
+      request.resume();
+      const params = new URLSearchParams(query);
+      const range = params.size ? {from: params.get('from'), to: params.get('to')} : null;
+      if (route === '/api/sessions/refresh' && request.headers.accept === 'application/x-ndjson') {
+        response.writeHead(200, { 'Content-Type': 'application/x-ndjson' });
+        const emit = event => { if (!response.destroyed) response.write(JSON.stringify(event) + '\n'); };
+        try {
+          const result = await meter.refresh(emit, range);
+          emit({ type: 'done', updatedAt: result.updatedAt });
+        } catch (error) {
+          emit({ type: 'error', error: error.message });
+        }
+        return response.end();
+      }
+      return json(response, 200, await (route === '/api/sessions/refresh' ? meter.refresh(undefined, range) : actions.get(route)()));
+    }
+    if (await uploads(request, response)) return;
+    json(response, 404, { error: 'Route unavailable.' });
+  } catch (error) {
+    json(response, error.status || 503, { error: error.message });
+  }
+});
+server.once('error', error => {
+  if (error.code !== 'EADDRINUSE') throw error;
+  if (requestedPort) {
+    console.error('Port ' + port + ' is already in use. Choose a free PORT or unset PORT for automatic selection.');
+    process.exitCode = 1;
+    return;
+  }
+  server.listen(0, host);
+});
+server.once('listening', () => {
+  console.log('Token Games is running at http://' + host + ':' + server.address().port);
+  setup.begin('start');
+});
+server.listen(port, host);

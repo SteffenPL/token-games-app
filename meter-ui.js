@@ -1,0 +1,425 @@
+'use strict';
+
+const el = id => document.getElementById(id);
+let pagePath;
+let meterInitialized = false;
+
+function showPage() {
+  // Fragments reach the same home document even on a launcher started before
+  // the tabs existed. Continue accepting bookmarks to the original paths.
+  const name = location.hash.slice(1);
+  const next = ['setup', 'round', 'sessions'].includes(name) ? '/' + name
+    : ['/setup', '/sessions'].includes(location.pathname) ? location.pathname : '/';
+  if (next === pagePath) return;
+  pagePath = next;
+  const href = next === '/' ? '/' : '/#' + next.slice(1);
+  for (const link of document.querySelectorAll('.subnav a')) {
+    if (link.getAttribute('href') === href) {
+      link.setAttribute('aria-current', 'page');
+      el('page-heading').textContent = link.textContent;
+      document.title = link.textContent + ' · Token Games';
+    } else link.removeAttribute('aria-current');
+  }
+  for (const panel of document.querySelectorAll('[data-page]')) panel.hidden = panel.dataset.page !== next;
+  if (next === '/round' && !meterInitialized) {
+    meterInitialized = true;
+    initialize().finally(() => showSetup());
+  } else showSetup();
+}
+
+const clock = value => new Date(value).toLocaleTimeString();
+const dollars = new Intl.NumberFormat('en-US', {
+  style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: 6,
+});
+
+function money(row) {
+  if (!row || row.microdollars === null) return 'Unavailable';
+  return dollars.format(row.microdollars / 1e6) + (row.status === 'partial' ? ' (partial)' : '');
+}
+
+async function request(path, post = true, body = {}) {
+  const options = post ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {};
+  const response = await fetch(path, options);
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || 'Request failed. Please retry.');
+  return data;
+}
+
+const sessionValues = new Map();
+const costCells = new Map();
+
+function sessionUpdate(event) {
+  if (event.type === 'error') throw new Error(event.error);
+  if (event.type === 'sessions') {
+    const fragment = document.createDocumentFragment();
+    costCells.clear();
+    for (const session of event.rows) {
+      const row = document.createElement('tr');
+      for (const value of [session.title, session.agent, session.project || '—']) {
+        row.insertCell().textContent = value;
+      }
+      row.cells[2].className = 'project';
+      const cost = row.insertCell();
+      cost.textContent = sessionValues.has(session.id) ? money(sessionValues.get(session.id)) : 'Reading…';
+      costCells.set(session.id, cost);
+      fragment.append(row);
+    }
+    for (const key of sessionValues.keys()) {
+      if (!costCells.has(key)) sessionValues.delete(key);
+    }
+    el('sessions').querySelector('tbody').replaceChildren(fragment);
+    el('sessions').hidden = !event.rows.length;
+    el('session-status').textContent = 'Refreshing ' + event.rows.length + ' sessions…';
+  } else if (event.type === 'costs') {
+    for (const value of event.rows) {
+      sessionValues.set(value.id, value);
+      costCells.get(value.id).textContent = money(value);
+    }
+  } else if (event.type === 'done') {
+    el('session-status').textContent = costCells.size
+      ? costCells.size + ' sessions · Updated ' + clock(event.updatedAt)
+      : 'No sessions with activity in this date range.';
+  }
+}
+
+let refreshing = false;
+let rangeChanged = false;
+const dates = SessionDates.mount(el('session-dates'), () => {
+  if (refreshing) rangeChanged = true;
+  else refresh();
+});
+async function refresh() {
+  if (pagePath !== '/sessions' || refreshing) return;
+  refreshing = true;
+  el('refresh').disabled = true;
+  el('session-status').textContent = 'Reading sessions and pricing from AgentsView…';
+  try {
+    const params = new URLSearchParams(dates.range() || {});
+    const response = await fetch('/api/sessions/refresh?' + params, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/x-ndjson' }, body: '{}',
+    });
+    if (!response.ok) throw new Error('Could not refresh session costs.');
+    const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+    let pending = '';
+    let complete = false;
+    while (true) {
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      const lines = (pending + chunk.value).split('\n');
+      pending = lines.pop();
+      for (const line of lines) {
+        const event = JSON.parse(line);
+        sessionUpdate(event);
+        if (event.type === 'done') complete = true;
+      }
+    }
+    if (!complete) throw new Error('Session refresh was interrupted. Refresh to retry.');
+  } catch (error) {
+    el('session-status').textContent = error.message;
+  } finally {
+    refreshing = false;
+    el('refresh').disabled = false;
+    if (rangeChanged) { rangeChanged = false; refresh(); }
+  }
+}
+
+let capture;
+let timer;
+let generation = 0;
+let roundBusy = false;
+let review;
+let roundEmail;
+const roundSessions = new Map();
+const roundDates = SessionDates.mount(el('round-dates'), refreshRoundPicker);
+let pickerRequest = 0;
+
+async function refreshRoundPicker() {
+  if (!el('round-review').open || !el('round-extras').open) return;
+  const current = ++pickerRequest;
+  el('round-session-picker').replaceChildren();
+  el('add-round-sessions').disabled = true;
+  el('round-picker-status').textContent = 'Reading local sessions…';
+  try {
+    const params = new URLSearchParams(roundDates.range() || {});
+    const { sessions } = await request('/api/sessions/refresh?' + params);
+    if (current !== pickerRequest) return;
+    for (const session of sessions) roundSessions.set(session.id, session.title);
+    el('round-session-picker').replaceChildren(...sessions.map(session =>
+      new Option(session.title + ' · ' + money(session), session.id)));
+    el('add-round-sessions').disabled = !sessions.length;
+    el('round-picker-status').textContent = sessions.length ? '' : 'No sessions with activity in this date range.';
+    if (el('round-review').open && !roundBusy) renderReview();
+  } catch (error) {
+    if (current === pickerRequest) el('round-picker-status').textContent = error.message;
+  }
+}
+
+el('round-extras').addEventListener('toggle', () => {
+  if (el('round-extras').open) refreshRoundPicker();
+});
+el('add-round-sessions').addEventListener('click', () => {
+  const selected = Array.from(el('round-session-picker').selectedOptions, option => option.value);
+  if (selected.length) updateRoundExtras([...review.extras.map(part => part.id), ...selected]);
+});
+
+function renderCapture(data) {
+  capture = data;
+  const active = data && !data.stoppedAt;
+  const finishing = data?.stoppedAt && !data.finalized;
+  el('capture-button').textContent = active ? 'Stop capture' : finishing ? 'Finalizing…' : 'Start capture';
+  el('capture-button').disabled = !!finishing || roundBusy;
+  const reviewButton = el('review-round');
+  reviewButton.hidden = !data;
+  reviewButton.disabled = roundBusy || !!review?.submitted;
+  reviewButton.textContent = review?.submitted ? 'Round submitted' : 'Review and submit';
+  el('round').hidden = !data;
+  if (!data) return;
+  el('capture-period').textContent = active ? 'Capturing since ' + clock(data.startedAt)
+    : (finishing ? 'Finalizing' : 'Finished') + ' · ' + clock(data.startedAt) + ' – ' + clock(data.stoppedAt);
+  el('capture-total').textContent = data.result ? money(data.result) : 'Measuring…';
+  el('capture-asof').textContent = data.result ? 'Measured through ' + clock(data.result.asOf) : '';
+}
+
+async function sample(current) {
+  try {
+    const data = await request('/api/capture/sample');
+    if (current !== generation) return;
+    renderCapture(data);
+    el('capture-status').textContent = '';
+  } catch (error) {
+    if (current !== generation) return;
+    el('capture-status').textContent = error.message;
+  }
+  if (current === generation && capture && !capture.finalized) {
+    timer = setTimeout(() => sample(current), 5000);
+  }
+}
+
+async function changeCapture() {
+  clearTimeout(timer);
+  const current = ++generation;
+  el('capture-button').disabled = true;
+  const action = capture && !capture.stoppedAt ? 'stop' : 'start';
+  try {
+    const data = await request('/api/capture/' + action);
+    if (action === 'start') {
+      review = undefined;
+      el('round-title').value = '';
+    }
+    renderCapture(data);
+    await sample(current);
+  } catch (error) {
+    el('capture-status').textContent = error.message;
+    el('capture-button').disabled = false;
+  }
+}
+
+function renderReview() {
+  const title = el('round-title');
+  title.value = review.title || title.value || 'Round 1';
+  title.readOnly = !!review.title;
+  el('round-extras').hidden = !!review.title;
+  el('round-review-period').textContent = clock(review.capture.startedAt) + ' – ' + clock(review.capture.stoppedAt);
+  const arithmetic = el('round-arithmetic');
+  arithmetic.replaceChildren();
+  const window = document.createElement('li');
+  window.textContent = 'Capture window · ' + money(review.capture.result);
+  arithmetic.append(window);
+  for (const part of review.extras) {
+    const item = document.createElement('li');
+    const name = roundSessions.get(part.id) || part.id;
+    item.textContent = name + ' before Start · ' + money(part);
+    if (!review.title) {
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.textContent = 'Remove';
+      remove.setAttribute('aria-label', 'Remove ' + name);
+      remove.addEventListener('click', () => updateRoundExtras(
+        review.extras.filter(other => other.id !== part.id).map(other => other.id)));
+      item.append(' ', remove);
+    }
+    arithmetic.append(item);
+  }
+  el('round-review-total').textContent = 'Total · ' + money(review.total);
+  el('round-review-status').textContent = {
+    partial: 'The total includes the measured portion. Some activity is unpriced or missing.',
+    unavailable: 'No metered amount is available to submit.',
+  }[review.total.status] || '';
+}
+
+async function updateRoundExtras(ids) {
+  if (roundBusy) return;
+  roundBusy = true;
+  renderRoundAccount();
+  el('round-review-status').textContent = 'Reading session spend from before Start…';
+  try {
+    review = await request('/api/capture/review', true, { ids });
+    renderReview();
+  } catch (error) {
+    el('round-review-status').textContent = error.message;
+  } finally {
+    roundBusy = false;
+    renderRoundAccount();
+  }
+}
+
+function renderRoundAccount() {
+  const eligible = !review.email || review.email === roundEmail;
+  el('round-account').textContent = !eligible ? 'This submission must be retried as ' + review.email + '.'
+    : roundEmail ? 'Submitting as ' + roundEmail : 'Sign in to submit your total.';
+  el('round-login').hidden = !!roundEmail && eligible;
+  el('confirm-round').disabled = roundBusy || !roundEmail || !eligible || review.total.microdollars === null;
+  el('cancel-round').disabled = roundBusy;
+}
+
+async function openRoundReview() {
+  clearTimeout(timer);
+  const current = ++generation;
+  roundBusy = true;
+  el('capture-button').disabled = el('review-round').disabled = true;
+  el('capture-status').textContent = 'Preparing round review…';
+  try {
+    review = await request('/api/capture/review', false) ||
+      await request('/api/capture/review', true, { ids: [] });
+    renderCapture(review.capture);
+    el('capture-status').textContent = '';
+    const account = await request('/api/uploads/status', false);
+    roundEmail = account.email;
+    if (review.submitted) return;
+    renderReview();
+    el('round-review').showModal();
+  } catch (error) {
+    el('capture-status').textContent = error.message;
+    try {
+      renderCapture(await request('/api/capture', false));
+      if (capture && !capture.finalized) timer = setTimeout(() => sample(current), 5000);
+    } catch {}
+  } finally {
+    roundBusy = false;
+    renderCapture(capture);
+    if (el('round-review').open) renderRoundAccount();
+  }
+}
+
+el('review-round').addEventListener('click', openRoundReview);
+el('cancel-round').addEventListener('click', () => el('round-review').close());
+el('round-review').addEventListener('cancel', event => { if (roundBusy) event.preventDefault(); });
+el('round-login').addEventListener('submit', async event => {
+  event.preventDefault();
+  const button = event.target.querySelector('button');
+  button.disabled = true;
+  roundBusy = true;
+  renderRoundAccount();
+  try {
+    const account = await request('/api/uploads/login', true, {
+      email: el('round-email').value, password: el('round-password').value,
+    });
+    roundEmail = account.email;
+    renderReview();
+  } catch (error) {
+    el('round-review-status').textContent = error.message;
+  } finally {
+    button.disabled = false;
+    el('round-password').value = '';
+    roundBusy = false;
+    renderRoundAccount();
+  }
+});
+
+el('confirm-round').addEventListener('click', async () => {
+  const title = el('round-title');
+  if (!title.reportValidity()) return;
+  roundBusy = true;
+  renderRoundAccount();
+  try {
+    review = await request('/api/capture/submit', true, { key: review.key, title: title.value, email: roundEmail });
+    el('round-review').close();
+    el('capture-status').textContent = 'Round submitted to the hub.';
+  } catch (error) {
+    el('round-review-status').textContent = error.message;
+    try {
+      review = await request('/api/capture/review', false) || review;
+      roundEmail = (await request('/api/uploads/status', false)).email;
+      if (review.title) {
+        title.value = review.title;
+        title.readOnly = true;
+      }
+    } catch {}
+  } finally {
+    roundBusy = false;
+    renderRoundAccount();
+    renderCapture(capture);
+  }
+});
+
+async function initialize() {
+  try {
+    review = await request('/api/capture/review', false);
+    renderCapture(await request('/api/capture', false));
+    if (capture) await sample(generation);
+  } catch (error) {
+    el('capture-status').textContent = error.message;
+  }
+}
+el('capture-button').addEventListener('click', changeCapture);
+el('refresh').addEventListener('click', refresh);
+let setupAction;
+let costsLoaded = false;
+let statusTimer;
+
+async function showSetup(endpoint = '/api/status', post = false) {
+  clearTimeout(statusTimer);
+  el('check-status').disabled = el('setup-action').disabled = true;
+  try {
+    const state = await request(endpoint, post);
+    for (const [id, ok, message] of [
+      ['node-check', state.nodeOK, state.node + (state.nodeOK ? '' : ' · install Node.js 22 or later')],
+      ['cli-check', state.cliOK, state.cliMessage],
+      ['server-check', state.serverOK, state.serverMessage],
+    ]) {
+      const mark = ok ? '✓' : state.busy || state.initializing || message.includes('Waiting') ? '…' : '✗';
+      el(id).textContent = mark + ' ' + message;
+      el(id).className = ok ? 'ok' : '';
+    }
+    el('setup-summary').textContent = state.ready ? 'Ready' : state.busy || state.initializing ? 'Checking…' : 'Needs attention';
+    el('setup-notice').hidden = pagePath === '/setup' || state.ready || state.busy || state.initializing;
+    el('agentsview-open').hidden = !state.uiUrl;
+    if (state.uiUrl) el('agentsview-open').href = state.uiUrl;
+    el('daemon-state').textContent = state.error || state.progress || (state.cliOK ? state.serverMessage : state.cliMessage);
+    el('daemon-stop').hidden = !state.uiUrl;
+    el('daemon-start').hidden = state.action !== 'start';
+    el('daemon-start').disabled = el('daemon-stop').disabled = state.busy;
+    setupAction = state.action;
+    const labels = { install: 'Install AgentsView on this laptop', update: 'Update AgentsView', start: 'Retry start' };
+    el('setup-action').hidden = !labels[state.action] || state.busy;
+    el('setup-action').textContent = labels[state.action] || '';
+    el('manual-command').textContent = state.manual;
+    if (state.action === 'install' || state.action === 'update') el('install').open = true;
+    el('readiness').textContent = state.error || state.progress || '';
+    el('refresh').disabled = !state.ready || refreshing;
+    if (!capture) el('capture-button').disabled = !state.ready;
+    if (state.busy || state.initializing) {
+      statusTimer = setTimeout(() => showSetup('/api/status', !state.busy), state.busy ? 450 : 2000);
+    } else {
+      el('check-status').disabled = el('setup-action').disabled = false;
+      if (pagePath === '/sessions' && state.ready && !costsLoaded) { costsLoaded = true; refresh(); }
+      if (!state.ready) costsLoaded = false;
+    }
+  } catch {
+    el('setup-notice').hidden = pagePath === '/setup';
+    el('setup-summary').textContent = 'Check failed';
+    el('readiness').textContent = 'Cannot check setup. Open the URL printed by npm and try again.';
+    el('check-status').disabled = false;
+  }
+}
+el('daemon-start').addEventListener('click', () => showSetup('/api/setup/start', true));
+el('daemon-stop').addEventListener('click', () => showSetup('/api/setup/stop', true));
+el('check-status').addEventListener('click', () => showSetup('/api/status', true));
+el('setup-action').addEventListener('click', () =>
+  showSetup(setupAction === 'start' ? '/api/setup/start' : '/api/setup/install', true));
+document.querySelector('.skip').addEventListener('click', event => {
+  event.preventDefault();
+  el('page-heading').focus();
+});
+window.addEventListener('hashchange', showPage);
+showPage();

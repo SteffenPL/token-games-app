@@ -1,0 +1,7 @@
+{
+  "name": "token-games-home",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Local session costs, round capture, and reviewed uploads for Token Games",
+  "scripts": { "start": "node server.js" }
+}

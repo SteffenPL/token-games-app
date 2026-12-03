@@ -1,0 +1,308 @@
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const os = require('node:os');
+const {execFile} = require('node:child_process');
+const {promisify} = require('node:util');
+const git = promisify(execFile);
+const { randomUUID, createHash } = require('node:crypto');
+const {collectArtifact} = require('./upload-artifacts');
+const {installScanner, maskAndScan, release, version, canInstall} = require('./upload-scan');
+
+const maxRecord = 16 * 1024 * 1024;
+class UploadError extends Error {
+  constructor(message, status = 400) { super(message); this.status = status; }
+}
+
+function send(res, status, value) {
+  res.writeHead(status, {'Content-Type': 'application/json', 'Cache-Control': 'no-store'});
+  res.end(JSON.stringify(value));
+}
+
+async function readBody(req) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > 128 * 1024) throw new UploadError('Selection exceeds the request limit.', 413);
+    chunks.push(chunk);
+  }
+  try {
+    const body = JSON.parse(Buffer.concat(chunks));
+    if (body && typeof body === 'object' && !Array.isArray(body)) return body;
+  } catch {}
+  throw new UploadError('Invalid request.');
+}
+
+// Bare Base64 has no type marker. Treat very long alphabet-only runs as
+// encoded data, including URL-safe text and conventional MIME/PEM wrapping.
+function compactBase64(text) {
+  const marker = '[large Base64 omitted]';
+  const threshold = 4096;
+  if (text.length < threshold) return text;
+  const wrapped = text.replace(/(?<![A-Za-z0-9+/_-])(?:(?:[A-Za-z0-9+/_-]{64}|[A-Za-z0-9+/_-]{76})\r?\n)+(?:[A-Za-z0-9+/_-]{1,76}={0,2}(?=\r?$))?/gm,
+    block => {
+      const body = block.trimEnd();
+      if (body.length - (body.match(/[\r\n]/g)?.length || 0) < threshold) return block;
+      return marker + block.slice(body.length);
+    });
+  return wrapped.replace(/[A-Za-z0-9+/_-]+={0,2}/g,
+    token => token.length >= threshold ? marker : token);
+}
+
+// Remove common credentials and home paths from every outgoing free-text field.
+// The exact resulting document is shown before confirmation.
+function redact(value) {
+  return compactBase64(String(value ?? '')).split(os.homedir()).join('~')
+    .replace(/-----BEGIN ([A-Z ]*PRIVATE KEY)-----[\s\S]*?(?:-----END \1-----|$)/g, '[redacted private key]')
+    .replace(/\b(?:sk-(?:proj-)?[\w-]{18,}|gh[pousr]_[\w]{20,}|github_pat_[\w]{20,}|AKIA[0-9A-Z]{16})\b/g, '[redacted credential]')
+    .replace(/(\b(?:bearer\s+|(?:password|api[_-]?key|access[_-]?token|secret)\s*["']?\s*[:=]\s*["']?))[^\s"',;}{]+/gi, '$1[redacted]');
+}
+
+async function prepare(run, id) {
+  if (typeof id !== 'string' || !id || id.startsWith('-') || id.length > 512)
+    throw new UploadError('Invalid session selection.');
+  const get = () => run(['session', 'get', id, '--json']);
+  const before = await get();
+  if (before.id !== id || !before.transcript_revision || !Number.isSafeInteger(before.message_count) ||
+      before.message_count < 0 || before.is_truncated || before.parser_malformed_lines)
+    throw new UploadError('The session transcript is incomplete. Refresh and try again.', 409);
+
+  const messages = [];
+  let size = 0;
+  while (messages.length < before.message_count) {
+    const page = await run(['session', 'messages', id, '--from', String(messages.length), '--limit', '200', '--json']);
+    if (page.transcript_revision !== before.transcript_revision || !Array.isArray(page.messages) ||
+        !page.messages.length || page.count !== page.messages.length)
+      throw new UploadError('The session changed. Review it again.', 409);
+    for (const row of page.messages) {
+      if (row.ordinal !== messages.length || typeof row.content !== 'string' || typeof row.role !== 'string')
+        throw new UploadError('Incomplete transcript page.', 409);
+      const message = {role: redact(row.role), content: redact(row.content)};
+      size += Buffer.byteLength(JSON.stringify(message));
+      if (size > maxRecord) throw new UploadError('This session exceeds the 16 MiB upload limit.', 413);
+      messages.push(message);
+    }
+  }
+  const after = await get();
+  if (after.transcript_revision !== before.transcript_revision || after.message_count !== messages.length)
+    throw new UploadError('The session changed. Review it again.', 409);
+
+  const basename = String(before.project || before.cwd || '').split(/[\\/]/).filter(Boolean).pop() || '';
+  const payload = {
+    session_id: createHash('sha256').update(id).digest('hex'),
+    revision: String(before.transcript_revision),
+    title: redact(before.display_name || 'Untitled session').slice(0, 512),
+    project: redact(basename).slice(0, 512), agent: redact(before.agent).slice(0, 128),
+    record: {messages}
+  };
+  if (Buffer.byteLength(JSON.stringify(payload)) > maxRecord)
+    throw new UploadError('This session exceeds the 16 MiB upload limit.', 413);
+  return payload;
+}
+
+async function checkoutRoot(folder) {
+  try {
+    const {stdout} = await git('git', ['-C', folder, 'rev-parse', '--show-toplevel'], {
+      timeout: 1500, maxBuffer: 8192, windowsHide: true,
+      env: {...process.env, GIT_OPTIONAL_LOCKS: '0'}
+    });
+    const root = stdout.trimEnd();
+    if (path.isAbsolute(root)) return root;
+  } catch {}
+  return folder;
+}
+
+// Display names can collide. Resolve each working directory once and group by
+// its checkout root, falling back to an exact absolute directory for non-Git projects.
+async function groupSessions(sessions, resolveRoot = checkoutRoot) {
+  const roots = new Map();
+  const rows = [];
+  for (const session of sessions) {
+    const folder = [session.folder, session.project].find(value => typeof value === 'string' && path.isAbsolute(value));
+    if (folder && !roots.has(folder)) roots.set(folder, await resolveRoot(folder));
+    rows.push({...session, projectRoot: roots.get(folder) || ''});
+  }
+  return rows;
+}
+
+function createUploadHandler({listSessions, run, hubOrigin, scan, install = installScanner}) {
+  let account;
+  let preview;
+  let busy = false;
+
+  function origin() {
+    let url;
+    try { url = new URL(hubOrigin); } catch {}
+    if (!url || url.username || url.password || !(url.protocol === 'https:' ||
+        (url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname))))
+      throw new UploadError('Configure the hub HTTPS address before signing in.', 503);
+    return url.origin;
+  }
+
+  async function remote(endpoint, body, token, headers) {
+    const response = await fetch(origin() + endpoint, {
+      method: 'POST', redirect: 'error', signal: AbortSignal.timeout(30000),
+      headers: {'Content-Type': 'application/json', ...(token ? {Authorization: 'Bearer ' + token} : {}), ...headers},
+      body: JSON.stringify(body)
+    });
+    if (response.status === 401) {
+      if (token && account?.token === token) account = preview = undefined;
+      throw new UploadError('Sign in with your hub email and password.', 401);
+    }
+    if (!response.ok) throw new UploadError('The hub declined the request (HTTP ' + response.status + ').', 502);
+    return response.status === 204 ? {} : response.json();
+  }
+
+  async function scanPreview() {
+    const records = structuredClone(preview.basicRecords);
+    for (const record of records) {
+      record.record.scan = await maskAndScan(record, scan);
+      if (Buffer.byteLength(JSON.stringify(record)) > maxRecord)
+        throw new UploadError('A scanned record exceeds the 16 MiB upload limit.', 413);
+    }
+    preview.records = records;
+  }
+
+  function review() {
+    return {key:preview.key, records:preview.records, email:account.email,
+      omissions:preview.records ? preview.omissions : undefined,
+      scanRequired:!preview.records, installer:{release, version, available:canInstall}};
+  }
+
+  function bypassScan() {
+    preview.records = structuredClone(preview.basicRecords);
+    for (const record of preview.records) record.record.scan = {status:'bypassed'};
+  }
+
+  async function handle(req, res) {
+    const files = {'/uploads': ['upload.html','text/html'], '/upload-ui.js': ['upload-ui.js','text/javascript'],
+      '/upload.css': ['upload.css','text/css']};
+    if (req.method === 'GET' && Object.hasOwn(files, req.url)) {
+      const [name, type] = files[req.url];
+      const data = await fs.readFile(path.join(__dirname, name));
+      res.writeHead(200, {'Content-Type': type + '; charset=utf-8', 'Cache-Control': 'no-store',
+        'Content-Security-Policy': "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"});
+      res.end(data); return true;
+    }
+    if (!req.url.startsWith('/api/uploads/')) return false;
+    const action = req.url.slice('/api/uploads/'.length);
+    if (action === 'status' && req.method === 'GET') {
+      let hub = null;
+      try { hub = origin(); } catch {}
+      send(res, 200, {email: account?.email ?? null, hub}); return true;
+    }
+    if (req.method !== 'POST') { send(res, 405, {error: 'POST required.'}); return true; }
+    if (busy) { send(res, 409, {error: 'Another upload action is in progress.'}); return true; }
+    busy = true;
+    try {
+      const body = await readBody(req);
+      let result = {};
+      if (action === 'login') {
+        if (typeof body.email !== 'string' || typeof body.password !== 'string')
+          throw new UploadError('Enter your email and password.');
+        const identity = await remote('/api/local/login', {email:body.email, password:body.password});
+        if (!identity.token || !identity.email) throw new UploadError('Unexpected sign-in response.', 502);
+        account = identity; preview = undefined;
+        result = {email: account.email};
+      } else if (action === 'logout') {
+        const token = account?.token;
+        account = preview = undefined;
+        if (token) await remote('/api/local/logout', {}, token);
+      } else if (action === 'list') {
+        result = {sessions: await groupSessions(await listSessions(body.range))};
+      } else if (action === 'discard') {
+        preview = undefined;
+      } else if (action === 'prepare') {
+        if (!account) throw new UploadError('Sign in before preparing an upload.', 401);
+        preview = undefined;
+        if (!Array.isArray(body.ids) || !body.ids.length || body.ids.length > 200)
+          throw new UploadError('Select between 1 and 200 sessions per batch.');
+        const choices = body.artifacts ?? [];
+        if (!Array.isArray(choices) || choices.length > body.ids.length ||
+            choices.some(choice => !choice || !body.ids.includes(choice.id) ||
+              !['cwd','root'].includes(choice.scope) || typeof choice.snapshot !== 'boolean' ||
+              typeof choice.history !== 'boolean' || (!choice.snapshot && !choice.history)) ||
+            new Set(choices.map(choice => choice.id)).size !== choices.length)
+          throw new UploadError('Invalid project file selection.');
+        const records = [];
+        const omissions = [];
+        const sessions = choices.length ? await groupSessions(await listSessions()) : [];
+        const collected = new Set();
+        let bytes = 0;
+        for (const id of new Set(body.ids)) {
+          const record = await prepare(run, id);
+          const choice = choices.find(choice => choice.id === id);
+          if (choice) {
+            const source = sessions.find(session => session.id === id);
+            const folder = choice.scope === 'cwd' ? source?.folder : source?.projectRoot;
+            if (typeof folder !== 'string' || !path.isAbsolute(folder))
+              throw new UploadError('The selected session has no available working directory.');
+            const canonical = await fs.realpath(folder).catch(() => path.resolve(folder));
+            for (const kind of ['snapshot','history']) {
+              const key = kind + '\0' + canonical;
+              if (!choice[kind] || collected.has(key)) continue;
+              collected.add(key);
+              record.record.artifacts ??= [];
+              const skipped = [];
+              const artifact = await collectArtifact(kind, choice.scope, canonical, redact, skipped);
+              if (artifact.error) throw new UploadError(artifact.error, 413);
+              omissions.push({session:records.length, artifact:record.record.artifacts.length, skipped});
+              record.record.artifacts.push(artifact);
+            }
+          }
+          const size = Buffer.byteLength(JSON.stringify(record));
+          if (size > maxRecord) throw new UploadError('A session exceeds the 16 MiB upload limit.', 413);
+          bytes += size;
+          if (bytes > 32 * 1024 * 1024) throw new UploadError('Review a smaller batch (32 MiB maximum).', 413);
+          records.push(record);
+        }
+        preview = {key:randomUUID(), basicRecords:records, next:0, omissions};
+        if (body.bypassScan === true) bypassScan();
+        else {
+          try { await scanPreview(); } catch {}
+        }
+        result = review();
+      } else if (['install-scanner','rescan','bypass'].includes(action)) {
+        if (!account || !preview || preview.key !== body.key || preview.records)
+          throw new UploadError('Prepare this selection again.', 409);
+        if (action === 'bypass') {
+          bypassScan();
+        } else {
+          if (action === 'install-scanner') {
+            try { await install(); }
+            catch { throw new UploadError('Automatic Betterleaks installation failed. Use the manual installation or rescan after checking setup.', 502); }
+          }
+          try { await scanPreview(); }
+          catch { throw new UploadError('Betterleaks did not complete the scan. Check the installation and try again.', 409); }
+        }
+        preview.key = randomUUID();
+        result = review();
+      } else if (action === 'confirm') {
+        if (!account || !preview?.records || preview.key !== body.key)
+          throw new UploadError('Review this selection again before uploading.', 409);
+        if (preview.records.some(record => record.record.scan.status === 'bypassed') &&
+            body.confirmUnscanned !== true)
+          throw new UploadError('Explicitly confirm this unscanned selection.', 409);
+        while (preview.next < preview.records.length) {
+          await remote('/api/uploads', preview.records[preview.next], account.token);
+          preview.next++;
+        }
+        result = {uploaded: preview.next}; preview = undefined;
+      } else throw new UploadError('Unknown action.', 404);
+      send(res, 200, result);
+    } catch (error) {
+      const message = error instanceof UploadError ? error.message : 'Could not complete this action. Check AgentsView and the hub connection, then retry.';
+      send(res, error.status || 502, {error: message, uploaded: preview?.next || 0});
+    } finally { busy = false; }
+    return true;
+  }
+
+  handle.accountEmail = () => account?.email ?? null;
+  handle.submitRound = ({key, title, amount_usd, coverage}) => {
+    if (!account) throw new UploadError('Sign in with your hub email and password.', 401);
+    return remote('/api/rounds', {title, amount_usd, coverage}, account.token, {'Idempotency-Key':key});
+  };
+  return handle;
+}
+
+module.exports = { createUploadHandler, prepare, groupSessions, readBody };
