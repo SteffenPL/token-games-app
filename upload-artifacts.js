@@ -29,7 +29,7 @@ function paths(stdout) {
 }
 
 function isInternal(relative) {
-  return relative.split(/[\\/]/).some(part => part.toLowerCase() === '.git' || part.toLowerCase() === '.gitmodules');
+  return relative.split(/[\\/]/).some(part => ['.git', '.gitmodules', '.token-games'].includes(part.toLowerCase()));
 }
 
 function decode(data) {
@@ -209,7 +209,8 @@ async function collectArtifact(kind, scope, folder, redact, skipped = []) {
   }
   try {
     const canonical = await fs.realpath(folder);
-    if (kind === 'snapshot') await snapshot(canonical, add, skip);
+    if (canonical.split(path.sep).some(part => part.toLowerCase() === '.token-games')) skip('ignored');
+    else if (kind === 'snapshot') await snapshot(canonical, add, skip);
     else await history(canonical, add, skip, addCommit);
   } catch (error) {
     if (error instanceof HistoryLimit) return {error:error.message};

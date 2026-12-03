@@ -18,6 +18,8 @@ if (!(Get-Command git.exe -ErrorAction SilentlyContinue)) {
     } else { Write-Warning 'Install Git for Windows to enable project exports.' }
     $env:Path += ';' + [Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User')
 }
+node.exe install-cli.js
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 node.exe bootstrap.js
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 npm.cmd run start

@@ -41,5 +41,6 @@ if ! ready; then
   . "$NVM_DIR/nvm.sh"
   if ! ready; then nvm install --lts; fi
 fi
+node install-cli.js
 node bootstrap.js
 exec npm run start

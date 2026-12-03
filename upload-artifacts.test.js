@@ -88,3 +88,22 @@ test('history keeps over 100 small commits and 1,000 small changes within the by
   assert.ok(history.files.some(file => file.text === 'text version 1 for file 10'));
   assert.ok(history.files.some(file => file.text === 'text version 105 for file 10'));
 });
+
+test('private Token Games data stays out of snapshots and history, even from inside its directory', async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(),'token-games-private-'));
+  t.after(() => fs.rm(root,{force:true,recursive:true}));
+  const settings = path.join(root,'.token-games','lunaroute');
+  await fs.mkdir(settings,{recursive:true});
+  await fs.writeFile(path.join(settings,'lunaroute.key'),'private-marker');
+  const git = args => execFileSync('git',args,{cwd:root,stdio:'pipe'});
+  git(['init']); git(['add','.']);
+  git(['-c','user.email=test@example.invalid','-c','user.name=Fixture','commit','-m','fixture']);
+  for (const kind of ['snapshot','history']) {
+    for (const folder of [root,settings]) {
+      const result = await collectArtifact(kind,'cwd',folder,value => value);
+      assert.deepEqual(result.files,[]);
+      assert.ok(result.omissions.ignored);
+      assert.doesNotMatch(JSON.stringify(result),/private-marker/);
+    }
+  }
+});
