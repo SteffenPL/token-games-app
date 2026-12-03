@@ -102,13 +102,19 @@ async function checkStatus() {
       }
     }
   } catch (e) {
-    state.serverMessage = e.message === 'auth' ? 'Access denied. Set TOKEN_GAMES_AGENTSVIEW_TOKEN and restart npm.'
-      : 'Cannot connect. Check agentsview daemon status and the local address.';
+    if (e.message.includes('TOKEN_GAMES_AGENTSVIEW_URL')) state.serverMessage = e.message;
+    else if (e.message === 'auth') state.serverMessage = 'Access denied. Set TOKEN_GAMES_AGENTSVIEW_TOKEN and restart npm.';
+    else state.serverMessage = 'Cannot connect. Check agentsview daemon status and the local address.';
   }
   return state;
 }
 
-function createSetup(check = checkStatus, start = () => cli('daemon', 'start'), install = installCLI, stop = () => cli('daemon', 'stop')) {
+async function stopDaemon() {
+  if (process.env.TOKEN_GAMES_AGENTSVIEW_URL) daemonConnection(await cli('daemon', 'status'));
+  await cli('daemon', 'stop');
+}
+
+function createSetup(check = checkStatus, start = () => cli('daemon', 'start'), install = installCLI, stop = stopDaemon) {
   let state = initial();
   let busy = false;
   let paused = false;

@@ -12,8 +12,10 @@ if (!(Test-Node)) {
     if (!(Test-Node)) { throw 'Open a new PowerShell window and run the script again to use the installed Node.js.' }
 }
 if (!(Get-Command git.exe -ErrorAction SilentlyContinue)) {
-    winget.exe install --id Git.Git --exact --accept-package-agreements --accept-source-agreements
-    if ($LASTEXITCODE -ne 0) { throw 'Git installation failed. Install Git for Windows and rerun this script.' }
+    if (Get-Command winget.exe -ErrorAction SilentlyContinue) {
+        winget.exe install --id Git.Git --exact --accept-package-agreements --accept-source-agreements
+        if ($LASTEXITCODE -ne 0) { Write-Warning 'Continuing without Git. Project exports need Git.' }
+    } else { Write-Warning 'Install Git for Windows to enable project exports.' }
     $env:Path += ';' + [Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User')
 }
 node.exe bootstrap.js

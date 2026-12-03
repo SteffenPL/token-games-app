@@ -1,7 +1,7 @@
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
-const { createMeter, listSessions, run, syncLocal } = require('./meter');
+const { createMeter, daemonConnection, listSessions, run, syncLocal } = require('./meter');
 const { createUploadHandler, readBody } = require('./upload');
 const { createRoundReview } = require('./round');
 
@@ -13,6 +13,7 @@ const requestedPort = process.env.PORT;
 const port = Number(requestedPort || 4173);
 async function readAgentsView(args) {
   if (setup.paused()) throw new Error('AgentsView is stopped. Start it from the AgentsView tab.');
+  if (process.env.TOKEN_GAMES_AGENTSVIEW_URL) daemonConnection(await run(['daemon', 'status']));
   return run(args);
 }
 const meter = createMeter(readAgentsView);

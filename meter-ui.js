@@ -114,6 +114,7 @@ async function refresh() {
       }
     }
     if (!complete) throw new Error('Session refresh was interrupted. Refresh to retry.');
+    loadedRange = params.toString();
   } catch (error) {
     el('session-status').textContent = error.message;
   } finally {
@@ -364,7 +365,7 @@ async function initialize() {
 el('capture-button').addEventListener('click', changeCapture);
 el('refresh').addEventListener('click', refresh);
 let setupAction;
-let costsLoaded = false;
+let loadedRange = null;
 let statusTimer;
 
 async function showSetup(endpoint = '/api/status', post = false) {
@@ -402,8 +403,8 @@ async function showSetup(endpoint = '/api/status', post = false) {
       statusTimer = setTimeout(() => showSetup('/api/status', !state.busy), state.busy ? 450 : 2000);
     } else {
       el('check-status').disabled = el('setup-action').disabled = false;
-      if (pagePath === '/sessions' && state.ready && !costsLoaded) { costsLoaded = true; refresh(); }
-      if (!state.ready) costsLoaded = false;
+      if (pagePath === '/sessions' && state.ready && loadedRange !== new URLSearchParams(dates.range() || {}).toString()) refresh();
+      if (!state.ready) loadedRange = null;
     }
   } catch {
     el('setup-notice').hidden = pagePath === '/setup';

@@ -29,12 +29,16 @@ async function run(args) {
 }
 
 function daemonConnection(daemonOutput) {
-  const address = process.env.TOKEN_GAMES_AGENTSVIEW_URL || daemonOutput.match(/https?:\/\/[^\s)]+/)?.[0];
+  const address = daemonOutput.match(/https?:\/\/[^\s)]+/)?.[0];
   if (!address) throw new Error('Could not find the local AgentsView daemon address.');
   let url;
   try { url = new URL(address); } catch { throw new Error('Check the local AgentsView daemon address.'); }
   if (url.protocol !== 'http:' || !['127.0.0.1', '[::1]', 'localhost'].includes(url.hostname) ||
       url.username || url.password) throw new Error('AgentsView must listen on a loopback address.');
+  const configured = process.env.TOKEN_GAMES_AGENTSVIEW_URL;
+  if (configured && new URL(configured).origin !== url.origin) {
+    throw new Error('TOKEN_GAMES_AGENTSVIEW_URL differs from the CLI daemon. Select its AGENTSVIEW_DATA_DIR or unset the URL.');
+  }
   const headers = { Origin: url.origin, 'Content-Type': 'application/json', Accept: 'text/event-stream' };
   if (process.env.TOKEN_GAMES_AGENTSVIEW_TOKEN) {
     headers.Authorization = 'Bearer ' + process.env.TOKEN_GAMES_AGENTSVIEW_TOKEN;

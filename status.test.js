@@ -72,3 +72,14 @@ test('stopping AgentsView keeps it paused through checks until an explicit start
   assert.equal(setup.snapshot().ready, true);
   assert.equal(setup.paused(), false);
 });
+
+
+test('a configured URL must agree with the CLI daemon before its API is used', t => {
+  const {daemonConnection} = require('./meter');
+  const key = 'TOKEN_GAMES_AGENTSVIEW_URL';
+  const saved = process.env[key];
+  t.after(() => { if (saved === undefined) delete process.env[key]; else process.env[key] = saved; });
+  process.env[key] = 'http://127.0.0.1:8082';
+  assert.throws(() => daemonConnection('running at http://127.0.0.1:8081'), /differs from the CLI daemon/);
+  assert.equal(daemonConnection('running at http://127.0.0.1:8082').url.origin, process.env[key]);
+});
