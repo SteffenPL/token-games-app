@@ -32,10 +32,13 @@ const dollars = new Intl.NumberFormat('en-US', {
   minimumFractionDigits: 4, maximumFractionDigits: 4,
 });
 
+const exactDollars = new Intl.NumberFormat('en-US', {minimumFractionDigits: 4, maximumFractionDigits: 9});
+
 function money(row) {
   if (!row || row.microdollars === null) return 'Unavailable';
-  const value = row.microdollars / 1e6;
-  const [whole, fraction] = dollars.format(value).split('.');
+  const precise = Number.isSafeInteger(row.nanodollars);
+  const value = precise ? row.nanodollars / 1e9 : row.microdollars / 1e6;
+  const [whole, fraction] = (precise ? exactDollars : dollars).format(value).split('.');
   const amount = document.createElement('span');
   amount.className = 'usd';
   amount.style.setProperty('--usd', value);
@@ -195,6 +198,21 @@ function renderCapture(data) {
   el('capture-period').textContent = active ? 'Capturing since ' + clock(data.startedAt)
     : (finishing ? 'Finalizing' : 'Finished') + ' · ' + clock(data.startedAt) + ' – ' + clock(data.stoppedAt);
   el('capture-total').replaceChildren(data.result ? money(data.result) : 'Measuring…');
+  const decisions = data.result?.decisions;
+  const breakdown = el('capture-decisions');
+  breakdown.hidden = !decisions?.requests;
+  if (decisions?.requests) {
+    const usd = nanos => nanos == null ? 'unknown' : '$' + exactDollars.format(nanos / 1e9);
+    const agentSpend = data.result.agentsViewMicrodollars;
+    const count = (n, label) => n + ' ' + label + (n === 1 ? '' : 's');
+    el('decision-usage').textContent = count(decisions.count, 'decision') + ' · ' + count(decisions.requests, 'request') + ' · ' +
+      (decisions.inputTokens ?? 'unknown') + ' input tokens · ' + (decisions.outputTokens ?? 'unknown') + ' output tokens' +
+      (decisions.unknownRequests ? ' · incomplete usage for ' + count(decisions.unknownRequests, 'request') : '');
+    el('decision-estimate').textContent = 'AgentsView ' + usd(agentSpend == null ? null : agentSpend * 1000) +
+      ' · System One reference estimate ' + usd(decisions.nanodollars);
+    el('decision-fee').textContent = 'Decision game fee (' + decisions.multiplier + '×) ' +
+      usd(decisions.gameFeeNanodollars) + ' · excluded from submitted USD';
+  }
   el('capture-asof').textContent = data.result ? 'Measured through ' + clock(data.result.asOf) : '';
 }
 
@@ -415,7 +433,7 @@ async function showSetup(endpoint = '/api/status', post = false) {
     if (state.action === 'install' || state.action === 'update') el('install').open = true;
     el('readiness').textContent = state.error || state.progress || '';
     el('refresh').disabled = !state.ready || refreshing;
-    if (!capture) el('capture-button').disabled = !state.ready;
+
     if (state.busy || state.initializing) {
       statusTimer = setTimeout(() => showSetup('/api/status', !state.busy), state.busy ? 450 : 2000);
     } else {

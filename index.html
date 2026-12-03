@@ -36,7 +36,7 @@ dialog input { margin-bottom:.7rem }
 <a href="/#setup">Setup</a><a href="/#agentsview">AgentsView</a><a href="/#round">Capture</a><a href="/#sessions">Session info</a><a href="/uploads">Session upload</a>
 </nav>
 <main id="main"><h1 id="page-heading" tabindex="-1"></h1>
-<p id="setup-notice" hidden>Metering needs attention. <a href="/#setup">Open setup</a></p>
+<p id="setup-notice" hidden>AgentsView needs attention. <a href="/#setup">Open setup</a></p>
 
 <section data-page="/agentsview" hidden class="feature" aria-label="AgentsView controls">
 <div class="row"><h2>Local session browser</h2><a class="button" id="agentsview-open" target="_blank" rel="noopener noreferrer" hidden>Open AgentsView ↗</a></div>
@@ -50,11 +50,12 @@ dialog input { margin-bottom:.7rem }
 <section data-page="/round" hidden class="feature" aria-labelledby="capture-heading">
 <div class="row"><h2 id="capture-heading">Round spend</h2>
 <div>
-<button type="button" id="capture-button" disabled>Start capture</button>
+<button type="button" id="capture-button">Start capture</button>
 <button type="button" id="review-round" hidden>Review and submit</button>
 </div></div>
 <p>Measure all metered activity on this laptop during a round, including workers and background sessions.</p>
 <div class="round" id="round" hidden><div id="capture-period"></div><span id="capture-total"></span>
+<div id="capture-decisions" hidden><div id="decision-usage"></div><div id="decision-estimate"></div><div id="decision-fee"></div></div>
 <div class="status" id="capture-asof"></div></div>
 <p class="status" role="status" id="capture-status"></p>
 </section>

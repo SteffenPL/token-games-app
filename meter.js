@@ -4,6 +4,7 @@ const { Readable } = require('node:stream');
 const { createInterface } = require('node:readline');
 
 const { bounds, activeInRange } = require('./activity-dates');
+const { createDecisionUsageReader } = require('./decision-usage');
 
 const execute = promisify(execFile);
 
@@ -16,7 +17,8 @@ async function run(args) {
     }));
   } catch (error) {
     if (error.code === 'ENOENT') {
-      throw new Error('Install AgentsView and put agentsview on PATH, then refresh.');
+      throw Object.assign(new Error('Install AgentsView and put agentsview on PATH, then refresh.'),
+        { code: 'AGENTSVIEW_OFFLINE' });
     }
     throw new Error('AgentsView could not finish this request. Check its version and local daemon, then retry.');
   }
@@ -333,8 +335,7 @@ function roundCost(report) {
 // Activity puts both measured zeroes and sessions without usable usage at zero.
 // Page cheapest-first and inspect only those ambiguous rows. Once one is missing,
 // the report already has incomplete coverage; no other pages are needed.
-async function windowCost(report, pages, read, start, end, evidence) {
-  const total = roundCost(report);
+async function windowCost(total, report, pages, read, start, end, evidence) {
   if (total.status !== 'available' || !report.totals.sessions) return total;
   for await (const page of pages()) {
     const zero = (page.by_session || []).filter(row => amount(row.cost) === 0);
@@ -360,12 +361,30 @@ async function windowCost(report, pages, read, start, end, evidence) {
   return total;
 }
 
-function createMeter(read = run, now = () => new Date(), sync = () => syncLocal(read)) {
+function captureCost(agentsView, decisions) {
+  if (!decisions) return agentsView;
+  const agentsViewNanodollars = (agentsView.microdollars ?? 0) * 1000;
+  const known = agentsView.microdollars !== null || decisions.nanodollars !== null;
+  const nanodollars = known ? agentsViewNanodollars + (decisions.nanodollars ?? 0) : null;
+  if (known && !Number.isSafeInteger(nanodollars)) {
+    throw new Error('Usage exceeds the supported meter range.');
+  }
+  const complete = agentsView.status === 'available' && !decisions.unknownRequests;
+  return {
+    microdollars: nanodollars === null ? null : nanodollars / 1000,
+    nanodollars, status: !known ? 'unavailable' : complete ? 'available' : 'partial',
+    agentsViewMicrodollars: agentsView.microdollars, decisions,
+  };
+}
+
+function createMeter(read = run, now = () => new Date(), sync = () => syncLocal(read),
+  readDecisions = createDecisionUsageReader()) {
   const refreshes = new Map();
   let capture = null;
   let reading;
   let evidence = new Set();
   let capturedIdentities;
+  let decisionStart;
   async function sessions(range, publish) {
     await sync();
     const rows = await listSessions(read, range);
@@ -403,7 +422,9 @@ function createMeter(read = run, now = () => new Date(), sync = () => syncLocal(
   }
   function start() {
     if (capture && !capture.finalized) return capture;
+    const previousStop = capture?.stoppedAt;
     capture = { startedAt: now().toISOString(), stoppedAt: null, finalized: false, result: null };
+    decisionStart = previousStop && previousStop > capture.startedAt ? previousStop : capture.startedAt;
     reading = null;
     evidence = new Set();
     capturedIdentities = undefined;
@@ -424,6 +445,7 @@ function createMeter(read = run, now = () => new Date(), sync = () => syncLocal(
     if (reading) return reading;
     const current = capture;
     const windowEvidence = evidence;
+    const receiptStart = decisionStart;
     const liveEnd = new Date(Math.floor(now().getTime() / 1000) * 1000).toISOString();
     const stoppedAt = current.stoppedAt;
     const end = stoppedAt || liveEnd;
@@ -433,21 +455,38 @@ function createMeter(read = run, now = () => new Date(), sync = () => syncLocal(
       return current;
     }
     const work = (async () => {
-      if (stoppedAt) {
-        const remaining = Date.parse(end) - now().getTime();
-        if (remaining > 0) await new Promise(resolve => setTimeout(resolve, remaining));
-        await sync();
+      let agentsViewError;
+      let cost = { microdollars: null, status: 'unavailable' };
+      let identities;
+      try {
+        if (stoppedAt) {
+          const remaining = Date.parse(end) - now().getTime();
+          if (remaining > 0) await new Promise(resolve => setTimeout(resolve, remaining));
+          await sync();
+        }
+        const report = await read(['report', 'activity', '--json', '--machine', 'local',
+          '--preset', 'custom', '--from', current.startedAt, '--to', end, '--sessions-limit', '200',
+          '--sessions-sort', 'cost', '--sessions-direction', 'asc']);
+        const pages = reportPages(report, read);
+        cost = roundCost(report);
+        cost = await windowCost(cost, report, pages, read, current.startedAt, end, windowEvidence);
+        if (stoppedAt) {
+          identities = await captureIdentities(report, pages, read, Date.parse(current.startedAt), Date.parse(end));
+        }
+      } catch (error) {
+        agentsViewError = error;
+        if (cost.microdollars !== null) {
+          cost = { ...cost, status: 'partial' };
+          if (stoppedAt && cost.microdollars !== 0) {
+            identities = { identities: [], agents: new Set(), incomplete: new Set([undefined]) };
+          }
+        }
       }
-      const report = await read(['report', 'activity', '--json', '--machine', 'local',
-        '--preset', 'custom', '--from', current.startedAt, '--to', end, '--sessions-limit', '200',
-        '--sessions-sort', 'cost', '--sessions-direction', 'asc']);
-      const pages = reportPages(report, read);
-      const cost = await windowCost(report, pages, read, current.startedAt, end, windowEvidence);
-      const identities = stoppedAt
-        ? await captureIdentities(report, pages, read, Date.parse(current.startedAt), Date.parse(end)) : undefined;
+      const decisions = receiptStart < end ? await readDecisions(receiptStart, end) : null;
+      if (!decisions && agentsViewError && agentsViewError.code !== 'AGENTSVIEW_OFFLINE') throw agentsViewError;
       if (current === capture && current.stoppedAt === stoppedAt) {
         capturedIdentities = identities;
-        current.result = { ...cost, asOf: end };
+        current.result = { ...captureCost(cost, decisions), asOf: end };
         current.finalized = !!current.stoppedAt;
       }
       return capture;

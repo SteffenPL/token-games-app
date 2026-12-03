@@ -12,7 +12,8 @@ const host = '127.0.0.1';
 const requestedPort = process.env.PORT;
 const port = Number(requestedPort || 4173);
 async function readAgentsView(args) {
-  if (setup.paused()) throw new Error('AgentsView is stopped. Start it from the AgentsView tab.');
+  if (setup.paused()) throw Object.assign(new Error('AgentsView is stopped. Start it from the AgentsView tab.'),
+    { code: 'AGENTSVIEW_OFFLINE' });
   if (process.env.TOKEN_GAMES_AGENTSVIEW_URL) daemonConnection(await run(['daemon', 'status']));
   return run(args);
 }

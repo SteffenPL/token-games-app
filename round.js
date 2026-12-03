@@ -48,7 +48,13 @@ function createRoundReview({ meter, submitRound, accountEmail }) {
         microdollars: measured.length ? measured.reduce((sum, part) => sum + part.microdollars, 0) : null,
         status: !measured.length ? 'unavailable' : parts.every(part => part.status === 'available') ? 'available' : 'partial',
       };
-      if (total.microdollars !== null && (!Number.isSafeInteger(total.microdollars) || total.microdollars < 0)) {
+      if (capture.result.decisions) {
+        total.nanodollars = measured.length ? measured.reduce((sum, part) =>
+          sum + (part.nanodollars ?? part.microdollars * 1000), 0) : null;
+        if (total.nanodollars !== null) total.microdollars = total.nanodollars / 1000;
+      }
+      const amount = total.nanodollars ?? total.microdollars;
+      if (amount !== null && (!Number.isSafeInteger(amount) || amount < 0)) {
         throw new RoundError('AgentsView returned an invalid round total.', 503);
       }
       review = { key: randomUUID(), capture, ids: selection, extras, total };
@@ -69,9 +75,13 @@ function createRoundReview({ meter, submitRound, accountEmail }) {
     if (!accountEmail() || email !== accountEmail() || (review.attempt && review.attempt.email !== email)) {
       throw new RoundError('Sign in to the account shown in the round review and confirm again.', 401);
     }
+    const nanos = review.total.nanodollars;
+    const amountUsd = nanos != null && nanos % 1000 !== 0
+      ? String(nanos).padStart(10, '0').replace(/(.{9})$/, '.$1')
+      : String(review.total.microdollars).padStart(7, '0').replace(/(.{6})$/, '.$1');
     const payload = {
       key, title: title.trim(),
-      amount_usd: String(review.total.microdollars).padStart(7, '0').replace(/(.{6})$/, '.$1'),
+      amount_usd: amountUsd,
       coverage: review.total.status === 'available' ? 'complete' : 'partial',
     };
     if (review.attempt && payload.title !== review.attempt.payload.title) {
