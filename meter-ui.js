@@ -29,12 +29,23 @@ function showPage() {
 
 const clock = value => new Date(value).toLocaleTimeString();
 const dollars = new Intl.NumberFormat('en-US', {
-  style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: 6,
+  minimumFractionDigits: 4, maximumFractionDigits: 4,
 });
 
 function money(row) {
   if (!row || row.microdollars === null) return 'Unavailable';
-  return dollars.format(row.microdollars / 1e6) + (row.status === 'partial' ? ' (partial)' : '');
+  const value = row.microdollars / 1e6;
+  const [whole, fraction] = dollars.format(value).split('.');
+  const amount = document.createElement('span');
+  amount.className = 'usd';
+  amount.style.setProperty('--usd', value);
+  const integer = document.createElement('strong');
+  integer.textContent = whole;
+  amount.append('$', integer, '.', fraction);
+  const result = document.createDocumentFragment();
+  result.append(amount);
+  if (row.status === 'partial') result.append(' (partial)');
+  return result;
 }
 
 async function request(path, post = true, body = {}) {
@@ -60,7 +71,7 @@ function sessionUpdate(event) {
       }
       row.cells[2].className = 'project';
       const cost = row.insertCell();
-      cost.textContent = sessionValues.has(session.id) ? money(sessionValues.get(session.id)) : 'Reading…';
+      cost.append(sessionValues.has(session.id) ? money(sessionValues.get(session.id)) : 'Reading…');
       costCells.set(session.id, cost);
       fragment.append(row);
     }
@@ -73,7 +84,7 @@ function sessionUpdate(event) {
   } else if (event.type === 'costs') {
     for (const value of event.rows) {
       sessionValues.set(value.id, value);
-      costCells.get(value.id).textContent = money(value);
+      costCells.get(value.id).replaceChildren(money(value));
     }
   } else if (event.type === 'done') {
     el('session-status').textContent = costCells.size
@@ -145,8 +156,14 @@ async function refreshRoundPicker() {
     const { sessions } = await request('/api/sessions/refresh?' + params);
     if (current !== pickerRequest) return;
     for (const session of sessions) roundSessions.set(session.id, session.title);
-    el('round-session-picker').replaceChildren(...sessions.map(session =>
-      new Option(session.title + ' · ' + money(session), session.id)));
+    el('round-session-picker').replaceChildren(...sessions.map(session => {
+      const label = document.createElement('label');
+      const input = document.createElement('input');
+      input.type = 'checkbox';
+      input.value = session.id;
+      label.append(input, session.title + ' · ', money(session));
+      return label;
+    }));
     el('add-round-sessions').disabled = !sessions.length;
     el('round-picker-status').textContent = sessions.length ? '' : 'No sessions with activity in this date range.';
     if (el('round-review').open && !roundBusy) renderReview();
@@ -159,7 +176,7 @@ el('round-extras').addEventListener('toggle', () => {
   if (el('round-extras').open) refreshRoundPicker();
 });
 el('add-round-sessions').addEventListener('click', () => {
-  const selected = Array.from(el('round-session-picker').selectedOptions, option => option.value);
+  const selected = Array.from(el('round-session-picker').querySelectorAll('input:checked'), input => input.value);
   if (selected.length) updateRoundExtras([...review.extras.map(part => part.id), ...selected]);
 });
 
@@ -177,7 +194,7 @@ function renderCapture(data) {
   if (!data) return;
   el('capture-period').textContent = active ? 'Capturing since ' + clock(data.startedAt)
     : (finishing ? 'Finalizing' : 'Finished') + ' · ' + clock(data.startedAt) + ' – ' + clock(data.stoppedAt);
-  el('capture-total').textContent = data.result ? money(data.result) : 'Measuring…';
+  el('capture-total').replaceChildren(data.result ? money(data.result) : 'Measuring…');
   el('capture-asof').textContent = data.result ? 'Measured through ' + clock(data.result.asOf) : '';
 }
 
@@ -224,12 +241,12 @@ function renderReview() {
   const arithmetic = el('round-arithmetic');
   arithmetic.replaceChildren();
   const window = document.createElement('li');
-  window.textContent = 'Capture window · ' + money(review.capture.result);
+  window.append('Capture window · ', money(review.capture.result));
   arithmetic.append(window);
   for (const part of review.extras) {
     const item = document.createElement('li');
     const name = roundSessions.get(part.id) || part.id;
-    item.textContent = name + ' before Start · ' + money(part);
+    item.append(name + ' before Start · ', money(part));
     if (!review.title) {
       const remove = document.createElement('button');
       remove.type = 'button';
@@ -241,7 +258,7 @@ function renderReview() {
     }
     arithmetic.append(item);
   }
-  el('round-review-total').textContent = 'Total · ' + money(review.total);
+  el('round-review-total').replaceChildren('Total · ', money(review.total));
   el('round-review-status').textContent = {
     partial: 'The total includes the measured portion. Some activity is unpriced or missing.',
     unavailable: 'No metered amount is available to submit.',

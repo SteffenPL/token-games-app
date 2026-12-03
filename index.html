@@ -9,7 +9,7 @@ button:hover {background:#384736}
 button:disabled {opacity:.55;cursor:wait}
 .row {display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap}
 .round {background:#e8ece0;border-left:4px solid #374f35;padding:1rem 1.4rem;margin:1rem 0}
-.round strong {font:400 clamp(2rem,5vw,3rem)/1.25 Optima,Georgia,serif}
+.round #capture-total {font:400 clamp(2rem,5vw,3rem)/1.25 Optima,Georgia,serif}
 .status {color:#57584e;font-size:.95rem}
 .table-scroll {overflow:auto}
 table {border-collapse:collapse;width:100%;text-align:left}
@@ -24,7 +24,9 @@ dialog { max-width:min(42rem, calc(100% - 2rem)); width:100%; background:#f5f2ea
 dialog::backdrop { background:#22282299 }
 dialog h2 { margin-top:0 }
 dialog input { margin-bottom:.7rem }
-#round-session-picker { display:block; width:min(100%,25rem); margin:.4rem 0 .7rem; font:inherit; background:#fffdf7 }
+#round-session-picker { max-height:12rem; overflow:auto; overflow-wrap:anywhere }
+#round-session-picker label { padding:.25rem }
+#round-session-picker input { display:inline; width:auto; margin:0 .5rem 0 0 }
 #round-arithmetic button { background:transparent; color:#374f35; padding:.25rem .5rem; text-decoration:underline }
 #session-dates {display:flex;gap:.7rem;align-items:end;flex-wrap:wrap} #session-dates :is(input,select) {display:block;width:auto;font:inherit;padding:.25rem}
 </style>
@@ -52,7 +54,7 @@ dialog input { margin-bottom:.7rem }
 <button type="button" id="review-round" hidden>Review and submit</button>
 </div></div>
 <p>Measure all metered activity on this laptop during a round, including workers and background sessions.</p>
-<div class="round" id="round" hidden><div id="capture-period"></div><strong id="capture-total"></strong>
+<div class="round" id="round" hidden><div id="capture-period"></div><span id="capture-total"></span>
 <div class="status" id="capture-asof"></div></div>
 <p class="status" role="status" id="capture-status"></p>
 </section>
@@ -84,8 +86,7 @@ dialog input { margin-bottom:.7rem }
 <summary>Add session spend from before Start</summary>
 <p>Each session contributes its own earlier metered spend. Select workers separately.</p>
 <div id="round-dates"></div>
-<label for="round-session-picker">Sessions and lifetime estimates</label>
-<select id="round-session-picker" multiple size="4"></select>
+<fieldset><legend>Sessions and lifetime estimates</legend><div id="round-session-picker"></div></fieldset>
 <p class="status" id="round-picker-status" role="status"></p>
 <button type="button" id="add-round-sessions" disabled>Add selected sessions</button>
 </details>

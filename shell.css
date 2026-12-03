@@ -30,3 +30,13 @@ main p {max-width:74ch}button,.button {border-radius:.35rem}button {min-height:4
 button.secondary:hover {background:#e2e9de}
 .skip {position:absolute;top:-100px}.skip:focus {top:.3rem;background:white;padding:.7rem;z-index:2}
 @media(max-width:40rem){.hub-links{grid-template-columns:1fr;gap:0}.subnav{gap:0 .8rem}.subnav form{margin-left:0}.mast{align-items:center}.brand{flex-wrap:wrap}.bridge{font-size:.92rem}}
+
+/* Green through one cent, blue at one dollar, red from twenty dollars. */
+.usd {
+  --low:clamp(0%,calc((var(--usd) - .01) * 100% / .99),100%);
+  --high:clamp(0%,calc((var(--usd) - 1) * 100% / 19),100%);
+  --green-blue:color-mix(in srgb,#22623d,#205a98 var(--low));
+  color:color-mix(in srgb,var(--green-blue),#a12f33 var(--high));
+  font-weight:400; font-variant-numeric:tabular-nums; white-space:nowrap;
+}
+.usd strong {font-weight:700}
