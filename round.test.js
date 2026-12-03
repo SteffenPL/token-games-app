@@ -118,3 +118,54 @@ test('pre-Start extras count Claude echoes once and retain independent simultane
     { id: 'unknown', microdollars: 100, status: 'partial' },
   ]);
 });
+
+test('a frozen capture counts worker echoes across Start once and preserves partial identity coverage', async t => {
+  for (const missingIdentity of [false, true]) {
+    await t.test(missingIdentity ? 'unidentified worker request' : 'identified worker request', async () => {
+      let time = new Date('2026-01-01T00:00:01Z');
+      let windowReads = 0;
+      const before = '2026-01-01T00:00:00.999Z';
+      const inside = '2026-01-01T00:00:01.000Z';
+      const after = '2026-01-01T00:00:02.000Z';
+      const cost = microdollars => ({ microdollars });
+      const message = (ordinal, timestamp) => ({ timestamp, message_ordinal: ordinal, source: 'message',
+        has_cost: true, cost: cost(100) });
+      const usage = {
+        worker: [message(0, inside), message(1, after)],
+        parent: [message(0, before), message(1, before)],
+      };
+      const workerMessages = [{ session_id: 'worker', ordinal: 0, claude_message_id: 'm',
+        claude_request_id: missingIdentity ? undefined : 'echo' }];
+      const parentMessages = ['echo', 'independent'].map((request, ordinal) => ({
+        session_id: 'parent', ordinal, claude_message_id: 'm', claude_request_id: request,
+      }));
+      const meter = createMeter(async args => {
+        if (args[0] === 'report') {
+          windowReads++;
+          return { totals: { sessions: 1, cost: cost(100) },
+            by_session: [{ session_id: 'worker', agent: 'claude', cost: cost(100) }] };
+        }
+        if (args[1] === 'messages') return { messages: args[2] === 'worker' ? workerMessages : parentMessages };
+        const id = args.at(-1);
+        return { results: [{ requested_id: id, exit_code: 0, usage: {
+          session_id: id, agent: 'claude', breakdown: usage[id],
+        } }] };
+      }, () => time, async () => {});
+      const rounds = createRoundReview({ meter });
+      rounds.start();
+      time = new Date(after);
+      meter.stop();
+      const frozen = await meter.sample();
+      workerMessages[0].claude_request_id = 'changed-after-stop';
+
+      const review = await rounds.prepare(['parent']);
+      assert.deepEqual(review.total, missingIdentity ? { microdollars: 100, status: 'partial' }
+        : { microdollars: 200, status: 'available' });
+      assert.deepEqual(review.extras, [missingIdentity ? { id: 'parent', microdollars: null, status: 'unavailable' }
+        : { id: 'parent', microdollars: 100, status: 'available' }]);
+      assert.equal(review.capture, frozen);
+      assert.equal(review.capture.result.microdollars, 100);
+      assert.equal(windowReads, 1);
+    });
+  }
+});

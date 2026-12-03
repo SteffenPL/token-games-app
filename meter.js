@@ -134,7 +134,7 @@ function sessionCost(result) {
   return { microdollars: known.reduce((sum, row) => sum + amount(row.cost), 0), status: 'partial' };
 }
 
-function preStartUsage(id, result, cutoff) {
+function usageInRange(id, result, end, start = -Infinity) {
   const usage = result?.usage;
   if (usage?.session_id !== id || result.exit_code !== 0) {
     return { id, rows: [], partial: true };
@@ -145,7 +145,7 @@ function preStartUsage(id, result, cutoff) {
     if (row.subagent_session_id) return false;
     const time = Date.parse(row.timestamp);
     if (!Number.isFinite(time)) partial = true;
-    return time < cutoff;
+    return time >= start && time < end;
   });
   return { id, agent: usage.agent, rows, partial, measured: !!usage.breakdown?.length };
 }
@@ -180,7 +180,74 @@ async function messageIdentities(read, { id, agent, rows }) {
   return identities;
 }
 
-async function preStartCosts(read, sessions) {
+// Coverage checks and the final identity lookup traverse the same frozen report.
+function reportPages(report, read) {
+  const pages = new Map();
+  return async function* () {
+    const cursors = new Set();
+    let page = report;
+    while (page) {
+      yield page;
+      const cursor = page.sessions_next_cursor;
+      if (!cursor) return;
+      if (cursors.has(cursor)) throw new Error('AgentsView could not complete the capture report.');
+      cursors.add(cursor);
+      if (!pages.has(cursor)) {
+        const args = ['report', 'activity', '--json', '--sessions-limit', '200', '--sessions-cursor', cursor];
+        if (report.report_id) args.push('--sessions-report-id', report.report_id);
+        pages.set(cursor, await read(args));
+      }
+      page = pages.get(cursor);
+    }
+  };
+}
+
+// Freeze only accounting identities when Stop finalizes. A later picker refresh
+// may reindex transcripts, but cannot change which requests the capture paid for.
+async function captureIdentities(report, pages, read, start, end) {
+  const index = { identities: [], agents: new Set(), incomplete: new Set() };
+  if (!amount(report.totals.cost)) return index;
+  let explained = 0;
+  try {
+    for await (const page of pages()) {
+      const paid = (page.by_session || []).filter(row => amount(row.cost) > 0);
+      for (let i = 0; i < paid.length; i += 12) {
+        const group = paid.slice(i, i + 12);
+        const ids = group.map(row => row.session_id);
+        if (ids.some(id => typeof id !== 'string' || !id || id.startsWith('-'))) break;
+        const batch = await read(['session', 'usage-batch', '--own-only', '--no-sync', '--json', ...ids]);
+        const results = new Map(batch.results.map(result => [result.requested_id, result]));
+        for (const row of group) {
+          const session = usageInRange(row.session_id, results.get(row.session_id), end, start);
+          const agent = session.agent || row.agent;
+          const identities = await messageIdentities(read, session);
+          let subtotal = 0;
+          for (const usage of session.rows) {
+            const cost = amount(usage.cost);
+            subtotal += cost;
+            if (usage.source !== 'message' || !cost) continue;
+            index.agents.add(agent);
+            const identity = identities.get(usage.message_ordinal);
+            if (identity?.provider || identity?.source) index.identities.push(identity);
+            else index.incomplete.add(agent);
+          }
+          // Lifetime breakdowns can be truncated or attribute a replay to a
+          // different transcript than the window report. Omit ambiguous extras.
+          if (session.partial || subtotal !== amount(row.cost)) index.incomplete.add(agent);
+          explained += amount(row.cost);
+        }
+      }
+
+    }
+  } catch {
+    // Preserve the capture and omit extras whose overlap cannot be established.
+    index.incomplete.add(undefined);
+  }
+  if (explained !== amount(report.totals.cost)) index.incomplete.add(undefined);
+  return index;
+}
+
+async function preStartCosts(read, sessions, captured) {
   // Own-only reports can copy a parent's usage into another transcript.
   // Look up persisted provider identities only when sessions can overlap.
   const messageSessions = new Map();
@@ -191,16 +258,23 @@ async function preStartCosts(read, sessions) {
   }
   const fallbackProviders = new Map();
   const identitiesBySession = new Map();
+  const identitiesToIndex = [...(captured?.identities || [])];
   for (const session of sessions) {
-    if ((messageSessions.get(session.agent) || 0) < 2) continue;
+    if ((messageSessions.get(session.agent) || 0) < 2 && !captured?.agents.has(session.agent)) continue;
     const identities = await messageIdentities(read, session);
     identitiesBySession.set(session.id, identities);
-    for (const { provider, source } of identities.values()) {
-      if (!provider || !source) continue;
-      if (!fallbackProviders.has(source)) fallbackProviders.set(source, provider);
-      else if (fallbackProviders.get(source) !== provider) fallbackProviders.set(source, null);
-    }
+    for (const identity of identities.values()) identitiesToIndex.push(identity);
   }
+  for (const { provider, source } of identitiesToIndex) {
+    if (!provider || !source) continue;
+    if (!fallbackProviders.has(source)) fallbackProviders.set(source, provider);
+    else if (fallbackProviders.get(source) !== provider) fallbackProviders.set(source, null);
+  }
+  function keyFor(identity) {
+    return identity?.provider || (fallbackProviders.has(identity?.source)
+      ? fallbackProviders.get(identity.source) : identity?.source);
+  }
+  const capturedKeys = new Set(captured?.identities.map(keyFor));
   const seen = new Map();
   const costs = [];
   for (const session of sessions) {
@@ -210,14 +284,18 @@ async function preStartCosts(read, sessions) {
     let partial = session.partial;
     for (const row of session.rows) {
       const cost = amount(row.cost);
+      if (row.source === 'message' && (captured?.incomplete.has(session.agent) || captured?.incomplete.has(undefined))) {
+        partial = true;
+        continue;
+      }
       if (identities && row.source === 'message') {
         const identity = identities.get(row.message_ordinal);
-        const key = identity?.provider || (fallbackProviders.has(identity?.source)
-          ? fallbackProviders.get(identity.source) : identity?.source);
+        const key = keyFor(identity);
         if (!key) {
           partial = true;
           continue;
         }
+        if (capturedKeys.has(key)) continue;
         const previous = seen.get(key);
         if (previous) {
           if (previous.cost !== cost || previous.hasCost !== row.has_cost) partial = true;
@@ -255,12 +333,10 @@ function roundCost(report) {
 // Activity puts both measured zeroes and sessions without usable usage at zero.
 // Page cheapest-first and inspect only those ambiguous rows. Once one is missing,
 // the report already has incomplete coverage; no other pages are needed.
-async function windowCost(report, read, start, end, evidence) {
+async function windowCost(report, pages, read, start, end, evidence) {
   const total = roundCost(report);
   if (total.status !== 'available' || !report.totals.sessions) return total;
-  const cursors = new Set();
-  let page = report;
-  do {
+  for await (const page of pages()) {
     const zero = (page.by_session || []).filter(row => amount(row.cost) === 0);
     for (let i = 0; i < zero.length; i += 12) {
       const ids = zero.slice(i, i + 12).map(row => row.session_id);
@@ -279,14 +355,8 @@ async function windowCost(report, read, start, end, evidence) {
         evidence.add(id);
       }
     }
-    if (zero.length < (page.by_session || []).length || !page.sessions_next_cursor) break;
-    const cursor = page.sessions_next_cursor;
-    if (cursors.has(cursor)) throw new Error('AgentsView could not complete the capture report.');
-    cursors.add(cursor);
-    const more = ['report', 'activity', '--json', '--sessions-limit', '200', '--sessions-cursor', cursor];
-    if (report.report_id) more.push('--sessions-report-id', report.report_id);
-    page = await read(more);
-  } while (true);
+    if (zero.length < (page.by_session || []).length) break;
+  }
   return total;
 }
 
@@ -295,6 +365,7 @@ function createMeter(read = run, now = () => new Date(), sync = () => syncLocal(
   let capture = null;
   let reading;
   let evidence = new Set();
+  let capturedIdentities;
   async function sessions(range, publish) {
     await sync();
     const rows = await listSessions(read, range);
@@ -335,6 +406,7 @@ function createMeter(read = run, now = () => new Date(), sync = () => syncLocal(
     capture = { startedAt: now().toISOString(), stoppedAt: null, finalized: false, result: null };
     reading = null;
     evidence = new Set();
+    capturedIdentities = undefined;
     return capture;
   }
   function stop() {
@@ -369,8 +441,12 @@ function createMeter(read = run, now = () => new Date(), sync = () => syncLocal(
       const report = await read(['report', 'activity', '--json', '--machine', 'local',
         '--preset', 'custom', '--from', current.startedAt, '--to', end, '--sessions-limit', '200',
         '--sessions-sort', 'cost', '--sessions-direction', 'asc']);
-      const cost = await windowCost(report, read, current.startedAt, end, windowEvidence);
+      const pages = reportPages(report, read);
+      const cost = await windowCost(report, pages, read, current.startedAt, end, windowEvidence);
+      const identities = stoppedAt
+        ? await captureIdentities(report, pages, read, Date.parse(current.startedAt), Date.parse(end)) : undefined;
       if (current === capture && current.stoppedAt === stoppedAt) {
+        capturedIdentities = identities;
         current.result = { ...cost, asOf: end };
         current.finalized = !!current.stoppedAt;
       }
@@ -387,10 +463,10 @@ function createMeter(read = run, now = () => new Date(), sync = () => syncLocal(
       const results = new Map(batch.results.map(result => [result.requested_id, result]));
       for (const id of group) {
         const result = results.get(id);
-        rows.push(preStartUsage(id, result, Date.parse(startedAt)));
+        rows.push(usageInRange(id, result, Date.parse(startedAt)));
       }
     }
-    return preStartCosts(read, rows);
+    return preStartCosts(read, rows, capturedIdentities);
   }
   return { refresh, start, stop, sample, preStart, state: () => capture };
 }
