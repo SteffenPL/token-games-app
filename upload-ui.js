@@ -292,12 +292,17 @@ function* reviewBlocks({records, omissions}) {
     const heading = document.createElement('header');
     heading.className = 'preview-session';
     heading.append(reviewText('h3', session.title), reviewFields([
+      ...(session.record.started_at ? [['Session start', session.record.started_at]] : []),
       ['Agent', session.agent], ['Project', session.project], ['Session ID', session.session_id],
       ['Transcript revision', session.revision], ['Betterleaks scan', scan.status],
       ...(scan.status === 'scanned' ? [['Scanner version', scan.version], ['Findings masked', scan.masked]] : [])
     ]), reviewText('h4', 'Transcript (' + messages.length + ' messages)'));
     yield heading;
-    for (const message of messages) yield reviewEntry(message.role, message.content);
+    for (const message of messages) {
+      const fields = [['Time', message.timestamp], ['Model', message.model], ['Context tokens', message.context_tokens],
+        ['Output tokens', message.output_tokens], ['Tools', message.tools?.join(', ')]];
+      yield reviewEntry(message.role, message.content, fields.filter(([, value]) => value != null));
+    }
 
     for (const [artifactIndex, artifact] of artifacts.entries()) {
       const history = artifact.kind === 'history';

@@ -10,7 +10,7 @@ cd token-games-app
 npm run start
 ```
 
-If you downloaded the workspace ZIP, extract it and run `npm run start` in its `app` folder instead. On Windows PowerShell, use `npm.cmd run start`. Git enables optional project exports. Betterleaks can be installed when reviewing an upload.
+On Windows PowerShell, use `npm.cmd run start`. Git enables optional project exports. Betterleaks can be installed when reviewing an upload.
 
 Open the loopback URL it prints. The app prefers port 4173 and selects another free port if necessary. The app opens on Setup. The AgentsView tab links to the session browser and controls its daemon. The daemon serves both the UI and API. Closing npm leaves it running. From an SSH tunnel, forward the AgentsView port as well as the app port to browse its UI.
 
@@ -26,6 +26,6 @@ Open Uploads and sign in with your existing hub email and password. Select indiv
 
 Project exports contain UTF-8 text. The preview lists omissions, including symlinks, binary files and files over 256 KiB. A folder snapshot considers up to 1,000 paths. Each snapshot or history export has a 2 MiB review budget. If history exceeds that budget, upload the snapshot alone.
 
-The downloaded workspace contains the address of the hub that built it. The standalone clone uses the conference hub at `https://token-games.exe.xyz`. For a different hub, set `TOKEN_GAMES_HUB_URL` to your hub origin before starting npm. Use HTTPS for remote hubs. Loopback HTTP works for local testing.
+The one-command installer configures the app for its hub. The standalone clone uses the conference hub at `https://token-games.exe.xyz`. For a different hub, set `TOKEN_GAMES_HUB_URL` to your hub origin before starting npm. Use HTTPS for remote hubs. Loopback HTTP works for local testing.
 
 The workspace discovers the AgentsView daemon on loopback. For an installation that requires API authentication, set `TOKEN_GAMES_AGENTSVIEW_TOKEN` in the npm server environment. To select another local archive, set `AGENTSVIEW_DATA_DIR` before starting the app. `AGENTSVIEW_BIN` selects the executable. If set, `TOKEN_GAMES_AGENTSVIEW_URL` must match the daemon origin reported by that CLI.

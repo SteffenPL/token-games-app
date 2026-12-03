@@ -28,9 +28,10 @@ function archive() {
     const [command, sub, id] = args;
     if (command === 'source') return;
     if (sub === 'get') return {id, transcript_revision: 'rev', display_name:id, agent:'test',
-      project:'repo', message_count:1};
+      project:'repo', started_at:'2026-10-15T12:00:00Z', message_count:1};
     if (sub === 'messages') return {transcript_revision:'rev',count:1,
-      messages:[{ordinal:0,role:'user',content:rows.get(id),thinking_text:'excluded internal field'}]};
+      messages:[{ordinal:0,role:'user',content:rows.get(id),timestamp:'2026-10-15T12:05:00Z',model:'test-model',
+        has_output_tokens:true,output_tokens:5,tool_calls:[{tool_name:'Read',input_json:'excluded internal field'}],thinking_text:'excluded internal field'}]};
   }
   return {rows, run};
 }
@@ -72,6 +73,11 @@ test('preview freezes exact selected records, supports retry, and never sends lo
   assert.deepEqual(login.body,{email:'a@example.test'});
   const preview = (await post('prepare',{ids:['one','two']})).body;
   assert.equal(preview.records.length,2);
+  const {started_at, messages} = preview.records[0].record;
+  assert.equal(started_at, '2026-10-15T12:00:00.000Z');
+  assert.equal(messages[0].timestamp, '2026-10-15T12:05:00.000Z');
+  assert.equal(messages[0].output_tokens, 5);
+  assert.deepEqual(messages[0].tools, ['Read']);
   assert.equal(preview.records[0].record.messages[0].content,'api_key=[redacted] image=data:image/png;base64,[large Base64 omitted] done');
   assert.ok(rows.get('one').includes(image));
   assert.deepEqual(calls,['/api/local/login']);

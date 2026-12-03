@@ -17,9 +17,7 @@ async function readAgentsView(args) {
   return run(args);
 }
 const meter = createMeter(readAgentsView);
-const configFile = path.join(__dirname, 'hub-config.json');
-const hubOrigin = process.env.TOKEN_GAMES_HUB_URL ||
-  (fs.existsSync(configFile) ? JSON.parse(fs.readFileSync(configFile, 'utf8')).origin : 'https://token-games.exe.xyz');
+const hubOrigin = process.env.TOKEN_GAMES_HUB_URL || 'https://token-games.exe.xyz';
 const uploads = createUploadHandler({ run: readAgentsView, hubOrigin, listSessions: async range => {
   await syncLocal(readAgentsView);
   return listSessions(readAgentsView, range);

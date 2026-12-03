@@ -69,6 +69,11 @@ function sessionHash(id) {
   return createHash('sha256').update(id).digest('hex');
 }
 
+function isoTime(value) {
+  if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}[T ]/.test(value) && Number.isFinite(Date.parse(value)))
+    return new Date(value).toISOString();
+}
+
 async function prepare(run, id) {
   const hash = sessionHash(id);
   const get = () => run(['session', 'get', id, '--json']);
@@ -88,6 +93,16 @@ async function prepare(run, id) {
       if (row.ordinal !== messages.length || typeof row.content !== 'string' || typeof row.role !== 'string')
         throw new UploadError('Incomplete transcript page.', 409);
       const message = {role: redact(row.role), content: redact(row.content)};
+      const timestamp = isoTime(row.timestamp);
+      if (timestamp) message.timestamp = timestamp;
+      if (typeof row.model === 'string' && row.model) message.model = label(row.model, 128);
+      for (const key of ['context_tokens', 'output_tokens']) {
+        if (row['has_' + key] && Number.isSafeInteger(row[key]) && row[key] >= 0) message[key] = row[key];
+      }
+      if (Array.isArray(row.tool_calls)) {
+        const names = row.tool_calls.map(call => call?.tool_name).filter(name => typeof name === 'string' && name);
+        if (names.length) message.tools = names.map(name => label(name, 128));
+      }
       size += Buffer.byteLength(JSON.stringify(message));
       if (size > maxRecord) throw new UploadError('This session exceeds the 16 MiB upload limit.', 413);
       messages.push(message);
@@ -105,6 +120,8 @@ async function prepare(run, id) {
     project: label(basename, 512), agent: label(before.agent?.trim() || 'Unknown agent', 128),
     record: {messages}
   };
+  const started = isoTime(before.started_at) || messages.find(message => message.timestamp)?.timestamp;
+  if (started) payload.record.started_at = started;
   if (Buffer.byteLength(JSON.stringify(payload)) > maxRecord)
     throw new UploadError('This session exceeds the 16 MiB upload limit.', 413);
   return payload;
