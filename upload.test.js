@@ -298,7 +298,7 @@ test('the upload route redirects before sign-in and stale tabs cannot act under 
   assert.equal(first.staff,true);
   const allowed = await fetch(local + '/uploads', {redirect:'manual'});
   assert.equal(allowed.status,200);
-  assert.match(await allowed.text(), /<h1>Session uploads<\/h1>/);
+  assert.match(await allowed.text(), /<h1>Select sessions to upload<\/h1>/);
   const preview = await post('prepare',{ids:['one'],bypassScan:true},first.session);
   const second = await post('login',{email:'attendee@example.test',password:'test'});
   assert.equal(second.staff,false);
