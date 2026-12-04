@@ -2,28 +2,28 @@
   {
     "id": "clairic-flash",
     "name": "Clairic Flash",
-    "description": "Extract typed fields such as dates, amounts, and names from text, images, or PDFs.",
+    "description": "Extract typed fields such as dates and amounts from text, images, or PDFs.",
     "shape": "fields",
     "inputNanodollars": null
   },
   {
     "id": "clef-flash",
     "name": "Clef Flash",
-    "description": "A fast decision model for routing a request, choosing a label, or scoring against a rubric.",
+    "description": "Route requests, choose labels, or score against a rubric.",
     "shape": "questions",
     "inputNanodollars": 38
   },
   {
     "id": "djev",
     "name": "Djev",
-    "description": "Answer typed questions about text or an image, such as whether a screenshot shows an error.",
+    "description": "Answer structured questions about text or an image.",
     "shape": "questions",
     "inputNanodollars": 35
   },
   {
     "id": "pplx-decider-v1.3",
     "name": "Perplexity Decider v1.3",
-    "description": "Classify inputs against your own criteria, for example to filter items for review.",
+    "description": "Classify or filter items against your own criteria.",
     "shape": "questions",
     "inputNanodollars": null
   }
