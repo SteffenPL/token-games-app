@@ -148,10 +148,10 @@ test('help and models describe the CLI without reading keys or contacting LunaRo
   for (const [args, expected] of [
     [[], /Usage: sysone.*clairic-flash/s],
     [['--help'], /Usage: sysone.*pplx-decider-v1\.3/s],
-    [['models'], /clef-flash \(questions\)[^\n]*routing[^\n]*\n\s*Reference price: USD 0\.038/],
+    [['models'], /clef-flash \(questions\)[^\n]*Route requests[^\n]*\n\s*Reference price: USD 0\.038/],
     [['models'], /djev \(questions\)[^\n]*image[^\n]*\n\s*Reference price: USD 0\.035/],
     [['models'], /clairic-flash \(fields\)[^\n]*Extract typed fields[^\n]*\n\s*Reference price: unknown/],
-    [['models'], /pplx-decider-v1\.3 \(questions\)[^\n]*Classify inputs[^\n]*\n\s*Reference price: unknown/],
+    [['models'], /pplx-decider-v1\.3 \(questions\)[^\n]*Classify or filter[^\n]*\n\s*Reference price: unknown/],
     [['decide', '--help'], /answers and truncated/],
     [['login', '-h'], /hidden terminal prompt/],
     [['help', 'models'], /List supported model IDs/],
