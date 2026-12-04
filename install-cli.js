@@ -61,22 +61,28 @@ function configureWindowsPath() {
 
 function install() {
   fs.mkdirSync(bin, { recursive: true });
-  for (const file of ['tg.js', 'lunaroute-login.js', 'decision-usage.js']) {
+  for (const file of ['sysone.js', 'lunaroute-login.js', 'decision-usage.js', 'systemone-models.json']) {
     fs.copyFileSync(path.join(__dirname, file), path.join(installDir, file));
   }
 
   if (process.platform === 'win32') {
     const node = process.execPath.replaceAll('%', '%%');
-    fs.writeFileSync(path.join(bin, 'tg.cmd'), `@echo off\r\nsetlocal DisableDelayedExpansion\r\nif not exist "${node}" goto path_node\r\n"${node}" "%~dp0..\\tg.js" %*\r\nexit /b %errorlevel%\r\n:path_node\r\nnode.exe "%~dp0..\\tg.js" %*\r\nexit /b %errorlevel%\r\n`);
+    const launcher = `@echo off\r\nsetlocal DisableDelayedExpansion\r\nif not exist "${node}" goto path_node\r\n"${node}" "%~dp0..\\sysone.js" %*\r\nexit /b %errorlevel%\r\n:path_node\r\nnode.exe "%~dp0..\\sysone.js" %*\r\nexit /b %errorlevel%\r\n`;
+    for (const command of ['sysone.cmd', 'tg.cmd']) {
+      fs.writeFileSync(path.join(bin, command), launcher);
+    }
     configureWindowsPath();
   } else {
     const node = `'${process.execPath.replaceAll("'", "'\\''")}'`;
-    const shim = path.join(bin, 'tg');
-    fs.writeFileSync(shim, `#!/bin/sh\nnode=${node}\n[ -x "$node" ] || node=node\nexec "$node" "\${0%/*}/../tg.js" "$@"\n`, { mode: 0o755 });
-    fs.chmodSync(shim, 0o755);
+    const launcher = `#!/bin/sh\nnode=${node}\n[ -x "$node" ] || node=node\nexec "$node" "\${0%/*}/../sysone.js" "$@"\n`;
+    for (const command of ['sysone', 'tg']) {
+      const shim = path.join(bin, command);
+      fs.writeFileSync(shim, launcher, { mode: 0o755 });
+      fs.chmodSync(shim, 0o755);
+    }
     configureUnixPath();
   }
-  console.log('Open a new terminal to use tg. Run tg login to configure LunaRoute.');
+  console.log('Open a new terminal to use sysone. Run sysone login to configure LunaRoute.');
 }
 
 try { install(); }

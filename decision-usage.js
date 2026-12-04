@@ -2,9 +2,10 @@ const { createHash, randomUUID } = require('node:crypto');
 const { link, mkdir, open, readdir, readFile, unlink } = require('node:fs/promises');
 const { homedir } = require('node:os');
 const { join } = require('node:path');
+const models = require('./systemone-models.json');
 
 const rateVersion = 1;
-const inputRates = new Map([['clef-flash', 38], ['djev', 35]]);
+const inputRates = new Map(models.map(({ id, inputNanodollars }) => [id, inputNanodollars]));
 
 function receiptDirectory() {
   return join(homedir(), '.token-games', 'decision-receipts');
@@ -29,10 +30,11 @@ async function writeReceipt({ id, completedAt, model, decisions, inputTokens, ou
   const requestId = createHash('sha256').update(id).digest('hex');
   const input = nonnegativeInteger(inputTokens) ? inputTokens : null;
   const output = nonnegativeInteger(outputTokens) ? outputTokens : null;
+  const inputRate = inputRates.get(model);
   const receipt = {
     requestId, completedAt: time.toISOString(), model, decisions,
     inputTokens: input, outputTokens: output, rateVersion,
-    nanodollars: input === null ? null : checkedAmount(input * inputRates.get(model)),
+    nanodollars: input === null || inputRate === null ? null : checkedAmount(input * inputRate),
   };
   await mkdir(directory, { recursive: true, mode: 0o700 });
   const temporary = join(directory, '.' + randomUUID() + '.tmp');

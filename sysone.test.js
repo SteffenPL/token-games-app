@@ -5,7 +5,7 @@ const path = require('node:path');
 const { PassThrough, Readable } = require('node:stream');
 const { test } = require('node:test');
 const { createCredentialStore, promptForKey } = require('./lunaroute-login');
-const { run } = require('./tg');
+const { run } = require('./sysone');
 
 const key = 'mock-private-key';
 const image = 'data:image/png;base64,YWJj';
@@ -18,6 +18,14 @@ const decision = {
   },
 };
 const answers = { private_question: { type: 'noul', noul: 0.7 } };
+const extraction = {
+  model: 'clairic-flash',
+  state: 'Invoice INV-1',
+  documents: ['data:application/pdf;base64,JVBERi0xLjQK'],
+  fields: { invoice_number: { type: 'text' }, amount: { type: 'number' } },
+  options: { include_quantiles: true },
+};
+const invoice = { type: 'text', value: 'INV-1', valid: true, complete: true };
 
 async function runDecision({ body = decision, response, overrides } = {}) {
   let stdout = '';
@@ -69,6 +77,97 @@ test('decide never passes disallowed models to the gateway', async () => {
   assert.deepEqual(result.receipts, []);
   assert.equal(result.stdout, '');
   assert.doesNotMatch(result.stderr, /mock-private-key/);
+});
+
+test('decide accepts native questions for Clef Flash and Pplx Decider', async () => {
+  for (const model of ['clef-flash', 'pplx-decider-v1.3']) {
+    const body = { model, state: 'A short note', questions: {
+      private_question: { type: 'noul', instructions: 'Does the note ask a question?' },
+    } };
+    const result = await runDecision({ body, response: () => Response.json({ answers }) });
+    assert.equal(result.code, 0);
+    assert.deepEqual(JSON.parse(result.stdout), answers);
+    assert.deepEqual(JSON.parse(result.calls[0][1].body), body);
+    assert.equal(result.receipts[0].model, model);
+  }
+});
+
+test('decide forwards extraction requests and preserves the truncated flag', async () => {
+  for (const truncated of [false, true]) {
+    const extracted = truncated ? { invoice_number: invoice } : {
+      invoice_number: invoice, amount: { type: 'number', value: 42, valid: true, complete: true },
+    };
+    const result = await runDecision({ body: extraction, response: () => Response.json({
+      answers: extracted, truncated, usage: { input_tokens: 50, output_tokens: 10 },
+    }) });
+    assert.equal(result.code, 0);
+    assert.deepEqual(JSON.parse(result.calls[0][1].body), extraction);
+    assert.deepEqual(JSON.parse(result.stdout), { answers: extracted, truncated });
+    const [receipt] = result.receipts;
+    assert.equal(receipt.decisions, Object.keys(extracted).length);
+    assert.equal(receipt.model, 'clairic-flash');
+    assert.equal(receipt.inputTokens, 50);
+    assert.equal(receipt.outputTokens, 10);
+  }
+});
+
+test('decide permits missing extraction answers only on truncation and rejects foreign answers', async () => {
+  for (const body of [
+    { answers: { invoice_number: invoice }, truncated: false },
+    { answers: { foreign_key: invoice }, truncated: true },
+  ]) {
+    const result = await runDecision({ body: extraction, response: () => Response.json(body) });
+    assert.equal(result.code, 1);
+    assert.equal(result.stdout, '');
+    assert.match(result.stderr, /outcome is unknown/);
+    assert.equal(result.receipts[0].decisions, 0);
+  }
+});
+
+test('decide allows the base64 overhead for the full extraction attachment allowance', async () => {
+  const pdf = Buffer.alloc(4 * 1024 * 1024);
+  pdf.write('%PDF-1.4\n');
+  const attachment = 'data:application/pdf;base64,' + pdf.toString('base64');
+  const result = await runDecision({
+    body: { ...extraction, documents: [attachment, attachment] },
+    response: () => Response.json({ answers: { invoice_number: invoice }, truncated: true }),
+  });
+  assert.equal(result.code, 0);
+  assert.ok(Buffer.byteLength(result.calls[0][1].body) > 8 * 1024 * 1024);
+});
+
+test('decide rejects a request with the wrong schema for its model', async () => {
+  const result = await runDecision({ body: { ...decision, model: 'clairic-flash' } });
+  assert.equal(result.code, 1);
+  assert.match(result.stderr, /fields object/);
+  assert.deepEqual(result.calls, []);
+  assert.deepEqual(result.receipts, []);
+});
+
+test('help and models describe the CLI without reading keys or contacting LunaRoute', async () => {
+  for (const [args, expected] of [
+    [[], /Usage: sysone.*clairic-flash/s],
+    [['--help'], /Usage: sysone.*pplx-decider-v1\.3/s],
+    [['models'], /clef-flash \(questions\)[^\n]*routing[^\n]*\n\s*Reference price: USD 0\.038/],
+    [['models'], /djev \(questions\)[^\n]*image[^\n]*\n\s*Reference price: USD 0\.035/],
+    [['models'], /clairic-flash \(fields\)[^\n]*Extract typed fields[^\n]*\n\s*Reference price: unknown/],
+    [['models'], /pplx-decider-v1\.3 \(questions\)[^\n]*Classify inputs[^\n]*\n\s*Reference price: unknown/],
+    [['decide', '--help'], /answers and truncated/],
+    [['login', '-h'], /hidden terminal prompt/],
+    [['help', 'models'], /List supported model IDs/],
+  ]) {
+    let stdout = '';
+    let stderr = '';
+    const code = await run(args, {
+      output: { write: (value) => { stdout += value; } },
+      errors: { write: (value) => { stderr += value; } },
+      credentials: { load: () => assert.fail('Unexpected credential read') },
+      fetchDecision: () => assert.fail('Unexpected LunaRoute request'),
+    });
+    assert.equal(code, 0);
+    assert.match(stdout, expected);
+    assert.equal(stderr, '');
+  }
 });
 
 test('decide sanitizes definitive rejections without recording usage', async () => {

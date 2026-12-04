@@ -1,6 +1,6 @@
 # Token Games on your laptop
 
-The [hub Setup page](https://token-games.exe.xyz/) has the one-command installer and the manual commands for macOS, Linux and Windows. The installer downloads this app, sets up missing tools, installs the `tg` command for your user, and starts the app.
+The [hub Setup page](https://token-games.exe.xyz/) has the one-command installer and the manual commands for macOS, Linux and Windows. The installer downloads this app, sets up missing tools, installs the `sysone` command for your user, and starts the app.
 
 For manual setup, install Node.js 22+ (including npm) and AgentsView, then start the daemon with `agentsview daemon start`. To get and start the app:
 
@@ -17,9 +17,11 @@ Open the loopback URL it prints. The app prefers port 4173 and selects another f
 
 ## Use LunaRoute from a terminal
 
-Open a new terminal after installing `tg`. Run `tg login` and paste the key issued on the hub’s [LunaRoute page](https://token-games.exe.xyz/lunaroute). The page has an example decision request. Pass a JSON request on standard input to `tg decide` to get the answers as JSON. On macOS or Linux, use `tg decide < request.json`. In Windows PowerShell, use `Get-Content -Raw request.json | tg decide`.
+Open a new terminal after installing `sysone`. Run `sysone login` and paste the key issued on the hub’s [LunaRoute page](https://token-games.exe.xyz/lunaroute). The page has an example decision request. Use `sysone --help` for command usage and `sysone models` for supported model IDs and request shapes. Choose a model by setting the `model` field in your request JSON.
 
-Each completed System One request contributes one content-free receipt under `~/.token-games/decision-receipts`. Capture counts the answers and the provider’s reported input/output tokens using the request completion time. The reference estimate is $0.038 per million input tokens for clef-flash and $0.035 for djev, with free output. Missing usage makes the capture partial or unavailable. Unknown request outcomes are recorded without a retry. The decision game fee multiplies this estimate by `TOKEN_GAMES_DECISION_MULTIPLIER` (a nonnegative whole number, default 1, set when starting the app). Round submissions use the combined AgentsView and decision reference estimate. Keep agent tools calling `tg decide` directly so a second adapter does not report the same System One usage as agent spend.
+Pass a JSON request on standard input to `sysone decide` to get the answers as JSON. On macOS or Linux, use `sysone decide < request.json`. In Windows PowerShell, use `Get-Content -Raw request.json | sysone decide`. Existing `tg` commands work as an alias after upgrading, using the same local credentials and receipts.
+
+Each completed System One request contributes one content-free receipt under `~/.token-games/decision-receipts`. Capture counts the answers and the provider’s reported input/output tokens using the request completion time. The reference estimate is $0.038 per million input tokens for Clef Flash and $0.035 for Djev, with free output. Missing usage or pricing makes the capture partial or unavailable. Unknown request outcomes are recorded without a retry. The decision game fee multiplies this estimate by `TOKEN_GAMES_DECISION_MULTIPLIER` (a nonnegative whole number, default 1, set when starting the app). Round submissions use the combined AgentsView and decision reference estimate. Keep agent tools calling `sysone decide` directly so a second adapter does not report the same System One usage as agent spend.
 
 ## Measure spend
 

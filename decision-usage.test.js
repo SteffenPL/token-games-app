@@ -57,6 +57,21 @@ test('private receipts are atomic per ID, count the half-open window and preserv
   });
 });
 
+test('unpriced System One models preserve token usage without estimating a price', async t => {
+  const { readDecisionUsage, writeReceipt } = await receiptStore(t);
+  const start = '2026-01-01T00:00:01.000Z';
+  const end = '2026-01-01T00:00:02.000Z';
+  for (const model of ['clairic-flash', 'pplx-decider-v1.3']) {
+    await writeReceipt({
+      id: model, completedAt: start, model, decisions: 2, inputTokens: 10, outputTokens: 5,
+    });
+  }
+  assert.deepEqual(await readDecisionUsage(start, end), {
+    requests: 2, count: 4, inputTokens: 20, outputTokens: 10, unknownRequests: 2,
+    multiplier: 3, nanodollars: null, gameFeeNanodollars: null,
+  });
+});
+
 test('round submission retains nanodollar provider estimates while AgentsView is unavailable', async t => {
   const { readDecisionUsage, writeReceipt } = await receiptStore(t);
   let time = new Date('2026-01-01T00:00:00.100Z');
