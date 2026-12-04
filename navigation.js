@@ -20,7 +20,6 @@
     const next = await response.json();
     if (current !== requestNumber) return;
     account = next;
-    one('.auth-note').hidden = !!account.email;
     identity.textContent = account.email || '';
     identity.hidden = signOut.hidden = !account.email;
     signIn.hidden = !!account.email || location.pathname === '/login';

@@ -17,8 +17,8 @@ async function renderLocalPage(document, hub) {
 <span data-account-email hidden></span><a data-sign-in href="/login">Sign in</a>
 <button data-sign-out hidden>Sign out</button><span role="status" data-account-notice></span></div></header>
 <nav class="subnav" aria-label="Token Games pages">${menu}
-<a data-staff data-hub-path="/admin/" ${hubLink('/admin/')} hidden>Administration <span class="nav-star" aria-label="sign-in required">*</span></a>
-</nav><div class="auth-note">* Sign-in required</div>`;
+<a data-staff data-hub-path="/admin/" ${hubLink('/admin/')} hidden>Administration<span class="nav-location" role="img" aria-label="Online only" title="Online only">🌐</span></a>
+</nav>`;
   return document.toString().replace('<!--local-navigation-->', () => header);
 }
 module.exports = {renderLocalPage};

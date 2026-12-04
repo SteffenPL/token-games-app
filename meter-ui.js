@@ -16,8 +16,9 @@ function showPage() {
   for (const link of document.querySelectorAll('.subnav a')) {
     if (link.getAttribute('href') === href) {
       link.setAttribute('aria-current', 'page');
-      el('page-heading').textContent = link.textContent;
-      document.title = link.textContent + ' · Token Games';
+      const label = link.firstChild.textContent.trim();
+      el('page-heading').textContent = label;
+      document.title = label + ' · Token Games';
     } else link.removeAttribute('aria-current');
   }
   for (const panel of document.querySelectorAll('[data-page]')) panel.hidden = panel.dataset.page !== next;
