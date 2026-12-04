@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
+const { EventEmitter } = require('node:events');
 const { PassThrough, Readable } = require('node:stream');
 const { test } = require('node:test');
 const { createCredentialStore, promptForKey } = require('./lunaroute-login');
@@ -167,6 +168,26 @@ test('help and models describe the CLI without reading keys or contacting LunaRo
     assert.equal(code, 0);
     assert.match(stdout, expected);
     assert.equal(stderr, '');
+  }
+});
+
+test('sysone wires the shared credential store into the routed Claude and Codex launch commands', async () => {
+  for (const harness of ['claude', 'codex']) {
+    let started;
+    const child = new EventEmitter();
+    const code = await run([harness, 'on', '--', '--resume'], {
+      credentials: { load: async () => key },
+      errors: { write: () => assert.fail('Unexpected launch error') },
+      spawnProcess: (binary, args, options) => {
+        started = { binary, args, options };
+        queueMicrotask(() => child.emit('close', 0, null));
+        return child;
+      },
+    });
+    assert.equal(code, 0);
+    assert.equal(started.binary, harness);
+    assert.equal(started.options.env[harness === 'claude' ? 'ANTHROPIC_AUTH_TOKEN' : 'LUNAROUTE_API_KEY'], key);
+    assert.deepEqual(started.args.slice(-1), ['--resume']);
   }
 });
 

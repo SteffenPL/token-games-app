@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 const { randomUUID } = require('node:crypto');
 const { createCredentialStore, promptForKey } = require('./lunaroute-login');
+const { routeHelp, runRoute } = require('./lunaroute-route');
 const models = require('./systemone-models.json');
 
 const ENDPOINT = 'https://gw.lunaroute.com/v1/systemone';
@@ -23,6 +24,8 @@ Commands:
   login    Save your LunaRoute API key locally.
   models   List supported models and their request shapes.
   decide   Send a native System One JSON request from stdin.
+  claude   Launch Claude Code with LunaRoute on or off for this session.
+  codex    Launch Codex with LunaRoute on or off for this session.
 
 Models:
 ${models.map(modelLine).join('\n')}`;
@@ -36,6 +39,8 @@ Decision models write the answers map as JSON. Extraction models write JSON with
 Native image and document inputs can be included when the model supports them.
 Run sysone models for the list of model IDs and request shapes.
 API reference: https://docs.lunaroute.com/api/systemone/`,
+  claude: routeHelp,
+  codex: routeHelp,
 };
 
 class CommandError extends Error {}
@@ -139,6 +144,7 @@ async function run(argv, {
   readKey = promptForKey,
   fetchDecision = globalThis.fetch,
   writeReceipt = (receipt) => require('./decision-usage').writeReceipt(receipt),
+  spawnProcess,
 } = {}) {
   try {
     const [command, option] = argv;
@@ -153,6 +159,9 @@ async function run(argv, {
     if (argv.length === 2 && Object.hasOwn(commandHelp, command) && ['-h', '--help'].includes(option)) {
       output.write(commandHelp[command] + '\n');
       return 0;
+    }
+    if (command === 'claude' || command === 'codex') {
+      return await runRoute(argv, { credentials, errors, spawnProcess });
     }
     if (argv.length !== 1) throw new CommandError(usage + '\nRun sysone --help for available commands.');
     if (command === 'models') {

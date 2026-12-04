@@ -17,7 +17,24 @@ Open the loopback URL it prints. The app prefers port 4173 and selects another f
 
 ## Use LunaRoute from a terminal
 
-Open a new terminal after installing `sysone`. Run `sysone login` and paste the key issued on the hub’s [LunaRoute page](https://token-games.exe.xyz/lunaroute). The page lists the models and their uses. Use `sysone --help` for command usage and `sysone models` for supported model IDs and request shapes. Choose a model by setting the `model` field in your request JSON.
+Open a new terminal after installing `sysone`. Run `sysone login` and paste the key issued on the hub’s [LunaRoute page](https://token-games.exe.xyz/lunaroute). The page lists the models and their uses.
+
+### Route Claude Code or Codex for one session
+
+Use the Token Games launcher to start a routed or normal session:
+
+```sh
+sysone claude on
+sysone claude off
+sysone codex on
+sysone codex off
+```
+
+Add normal CLI arguments after `on` or `off`, for example `sysone codex on -- --resume` when your Codex installation requires an argument separator. `on` reads the key saved by `sysone login` and passes it only to the child process. Claude Code receives LunaRoute’s Anthropic-compatible URL and auth environment; Codex receives provider settings through its `-c` command-line overrides. Both leave your existing CLI config files alone. The `off` launch uses your usual CLI configuration and does not read the LunaRoute key. Exiting either app ends that routed session.
+
+Choose a model with Claude Code’s `--model` option or Codex’s `/model` picker. LunaRoute’s live chat catalog is at [docs.lunaroute.com/models](https://docs.lunaroute.com/models/). After a coding session, use **AgentsView** to capture and review its usage with your other local work. `tg` is an alias for `sysone`, so the same commands work with `tg`.
+
+Use `sysone --help` for command usage and `sysone models` for System One model IDs and request shapes. Choose a System One model by setting the `model` field in your request JSON.
 
 Pass a JSON request on standard input to `sysone decide` to get the answers as JSON. On macOS or Linux, use `sysone decide < request.json`. In Windows PowerShell, use `Get-Content -Raw request.json | sysone decide`. Existing `tg` commands work as an alias after upgrading, using the same local credentials and receipts.
 
