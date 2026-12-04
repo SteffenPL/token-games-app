@@ -11,7 +11,7 @@
   }
   function locationChanged() {
     signIn.href = '/login?' + new URLSearchParams({next: returnPath()});
-    if (location.pathname === '/uploads') one('.subnav [href="/uploads"]').setAttribute('aria-current', 'page');
+    if (location.pathname === '/uploads') one('.subnav [href="/#sessions"]').setAttribute('aria-current', 'page');
   }
   async function refresh() {
     const current = ++requestNumber;

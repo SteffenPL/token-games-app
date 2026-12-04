@@ -43,7 +43,7 @@ dialog h2 { margin-top:0 }
 <button class="secondary" type="button" id="daemon-stop" hidden>Stop daemon and UI</button>
 </section>
 <div data-page="/agentsview" hidden class="hub-links"><section><h2><a href="/#round">Capture</a></h2><p>Measure laptop-wide spend for a round.</p></section>
-<section><h2><a href="/#sessions">Session info</a></h2><p>See per-session costs or <a href="/uploads">select sessions to upload</a>.</p></section></div>
+<section><h2><a href="/#sessions">Local sessions</a></h2><p>See per-session costs or <a href="/uploads">select sessions to upload</a>.</p></section></div>
 <section data-page="/round" hidden class="feature" aria-labelledby="capture-heading">
 <div class="row"><h2 id="capture-heading">Round spend</h2>
 <div>
@@ -68,7 +68,8 @@ dialog h2 { margin-top:0 }
 <small>The daemon keeps running after you close npm. Stop it with <code>agentsview daemon stop</code>.</small><p><a class="button" href="/#agentsview">Continue to AgentsView</a> · <a data-hub-path="/setup" hidden>Hub installation guide</a></p></section>
 <section data-page="/sessions" hidden aria-labelledby="sessions-heading">
 <div class="row"><h2 id="sessions-heading">Session costs</h2>
-<button type="button" id="refresh">Refresh all sessions</button></div>
+<div class="session-controls"><button type="button" class="secondary" id="refresh">Refresh costs</button>
+<a class="button" href="/uploads">Select sessions to upload</a></div></div>
 <div id="session-dates"></div>
 <p>Lifetime USD estimates, with worker sessions listed separately.</p>
 <p class="status" id="session-status" role="status"></p>

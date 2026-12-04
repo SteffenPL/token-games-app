@@ -29,6 +29,7 @@ main p {max-width:74ch}button,.button {border-radius:.35rem}button {min-height:4
 .button {display:inline-block;padding:.65rem 1rem;background:var(--forest);color:white;text-decoration:none;font-weight:600}
 .feature {background:#e6ecdf;border:1px solid #c4d1bf;border-radius:.65rem;padding:clamp(1rem,3vw,2rem);margin:1.3rem 0}
 .feature p:last-child {margin-bottom:0}.feature .round {padding:.65rem 0;background:none;border:0}
+.session-controls {display:flex;gap:.65rem;align-items:center;flex-wrap:wrap}
 .hub-links {display:grid;grid-template-columns:1fr 1fr;gap:1.5rem}
 .secondary {background:transparent;border:1px solid #7d897c;color:var(--ink)}
 button.secondary:hover {background:#e2e9de}
