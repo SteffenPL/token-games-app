@@ -12,10 +12,10 @@
 <body><!--local-navigation-->
 <main id="main">
 <h1>Sign in</h1>
-<p>Use your hub account to upload sessions and submit rounds from this laptop.</p>
+<p>Use your hub account to upload sessions or submit a round.</p>
 <form id="workspace-login">
-<label>Email<input name="email" type="email" autocomplete="username" required></label>
-<label>Password<input name="password" type="password" autocomplete="current-password" required></label>
+<div class="field-row"><label for="workspace-email">Email</label><input id="workspace-email" name="email" type="email" autocomplete="username" required></div>
+<div class="field-row"><label for="workspace-password">Password</label><input id="workspace-password" name="password" type="password" autocomplete="current-password" required></div>
 <button type="submit" disabled>Sign in</button>
 </form>
 <p id="login-status" role="status" aria-live="polite"></p>

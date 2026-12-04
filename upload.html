@@ -3,26 +3,31 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Session uploads · Token Games</title><link rel="stylesheet" href="/upload.css"><script defer src="/session-dates.js"></script><script defer src="/upload-ui.js"></script><link rel="stylesheet" href="/shell.css"><script defer src="/navigation.js"></script></head>
 <body><!--local-navigation-->
-<main id="main"><h1>Session uploads</h1><p>Choose which transcripts and project files your organizers can read.</p>
+<main id="main"><h1>Session uploads</h1>
 <p><a data-hub-path="/uploads" hidden>View uploaded sessions on the hub ↗</a></p>
 <section><h2>Select sessions</h2>
 <div id="session-dates"></div>
-<div class="session-actions">
-<button id="refresh">Refresh session list</button>
-<button id="select-all" disabled>Select all</button>
-<label>Project<select id="select-project" disabled><option value="">Choose a project</option></select></label>
-<button id="project-select" disabled>Select project sessions</button>
+<div class="field-row project-field">
+<label for="select-project">Project</label>
+<div>
+<select id="select-project" disabled><option value="">Choose a project</option></select>
+<button type="button" id="project-select" disabled>Select project sessions</button>
 </div>
-<p>Select all includes eligible sessions in the time range. Snapshots and repository history are opt-in. Git history includes reviewed text files and commits reachable from the checkout’s current revision.</p>
+</div>
+<div class="session-actions">
+<button type="button" id="refresh">Refresh sessions</button>
+<button type="button" id="select-all" disabled>Select all</button>
+</div>
+<p>Select all applies to this date range. File snapshots and current-branch Git history are optional.</p>
 <div class="session-table" role="region" aria-label="Session selection" tabindex="0">
 <table aria-label="Sessions to review">
 <thead><tr><th scope="col">Session</th><th scope="col">Upload</th><th scope="col">Never upload</th><th scope="col">Snapshot folder</th><th scope="col">Upload snapshot</th><th scope="col">Upload Git repo with history</th></tr></thead>
 <tbody id="session-rows"></tbody>
 </table>
 </div>
-<p id="batch-limit" hidden role="status">Review up to 200 sessions at a time. Narrow the time range or deselect sessions to continue.</p>
+<p id="batch-limit" hidden role="status">Review up to 200 sessions at a time. Narrow the date range or deselect sessions.</p>
 <button id="prepare" disabled>Review selection</button> <button class="secondary" id="prepare-unscanned" disabled>Prepare without Betterleaks</button></section>
-<section id="review" hidden><h2>Review upload</h2><p id="recipient"></p><p>Inspect the exact data below. Common credential patterns are masked, but personal information and other secrets may still appear.</p>
+<section id="review" hidden><h2>Review upload</h2><p id="recipient"></p><p>Check the exact upload for personal information and remaining secrets before confirming.</p>
 <div id="scan-setup" hidden><p>Betterleaks is unavailable or could not verify this preview.</p>
 <p><a id="scanner-release" target="_blank" rel="noopener noreferrer">Download Betterleaks</a> and put the executable on your PATH.</p>
 <button id="install-scanner">Install and scan</button> <button id="rescan">Retry scan</button>

@@ -23,12 +23,12 @@ summary {cursor:pointer}
 dialog { max-width:min(42rem, calc(100% - 2rem)); width:100%; background:#f5f2ea; color:inherit; border:1px solid #716e65; padding:clamp(1rem,4vw,2rem) }
 dialog::backdrop { background:#22282299 }
 dialog h2 { margin-top:0 }
-dialog input { margin-bottom:.7rem }
 #round-session-picker { max-height:12rem; overflow:auto; overflow-wrap:anywhere }
 #round-session-picker label { padding:.25rem }
 #round-session-picker input { display:inline; width:auto; margin:0 .5rem 0 0 }
 #round-arithmetic button { background:transparent; color:#374f35; padding:.25rem .5rem; text-decoration:underline }
-#session-dates {display:flex;gap:.7rem;align-items:end;flex-wrap:wrap} #session-dates :is(input,select) {display:block;width:auto;font:inherit;padding:.25rem}
+#round-dates, #session-dates {margin:.75rem 0}
+.field-row select {font:inherit;padding:.7rem;background:#fffdf7;border:1px solid #716e65}
 </style>
 <script defer src="/session-dates.js"></script>
 <script defer src="/meter-ui.js"></script>
@@ -38,20 +38,19 @@ dialog input { margin-bottom:.7rem }
 
 <section data-page="/agentsview" hidden class="feature" aria-label="AgentsView controls">
 <div class="row"><h2>Local session browser</h2><a class="button" id="agentsview-open" target="_blank" rel="noopener noreferrer" hidden>Open AgentsView ↗</a></div>
-<p>Browse agent sessions and explore usage on this laptop.</p>
 <p id="daemon-state" role="status">Checking AgentsView…</p>
 <button type="button" id="daemon-start" hidden>Start daemon and UI</button>
 <button class="secondary" type="button" id="daemon-stop" hidden>Stop daemon and UI</button>
 </section>
-<div data-page="/agentsview" hidden class="hub-links"><section><h2><a href="/#round">Capture</a></h2><p>Capture laptop-wide spend and submit a round total.</p></section>
-<section><h2><a href="/#sessions">Session info</a></h2><p>Inspect per-session costs or <a href="/uploads">select sessions to upload</a>.</p></section></div>
+<div data-page="/agentsview" hidden class="hub-links"><section><h2><a href="/#round">Capture</a></h2><p>Measure laptop-wide spend for a round.</p></section>
+<section><h2><a href="/#sessions">Session info</a></h2><p>See per-session costs or <a href="/uploads">select sessions to upload</a>.</p></section></div>
 <section data-page="/round" hidden class="feature" aria-labelledby="capture-heading">
 <div class="row"><h2 id="capture-heading">Round spend</h2>
 <div>
 <button type="button" id="capture-button">Start capture</button>
 <button type="button" id="review-round" hidden>Review and submit</button>
 </div></div>
-<p>Measure all metered activity on this laptop during a round, including workers and background sessions.</p>
+<p>Includes metered workers and background sessions on this laptop.</p>
 <div class="round" id="round" hidden><div id="capture-period"></div><span id="capture-total"></span>
 <div id="capture-decisions" hidden><div id="decision-usage"></div><div id="decision-estimate"></div><div id="decision-fee"></div></div>
 <div class="status" id="capture-asof"></div></div>
@@ -71,19 +70,21 @@ dialog input { margin-bottom:.7rem }
 <div class="row"><h2 id="sessions-heading">Session costs</h2>
 <button type="button" id="refresh">Refresh all sessions</button></div>
 <div id="session-dates"></div>
-<p>Lifetime USD estimates. Each session shows its own spend, with workers listed separately.</p>
+<p>Lifetime USD estimates, with worker sessions listed separately.</p>
 <p class="status" id="session-status" role="status"></p>
 <div class="table-scroll"><table hidden id="sessions"><thead><tr><th>Session</th><th>Agent</th><th class="project">Project</th><th>Estimated USD</th></tr></thead>
 <tbody></tbody></table></div></section>
 </main>
 <dialog id="round-review" aria-labelledby="round-review-title">
 <h2 id="round-review-title">Review round submission</h2>
+<div class="field-row">
 <label for="round-title">Round title</label>
 <input id="round-title" maxlength="512" required>
+</div>
 <p id="round-review-period"></p>
 <details id="round-extras">
 <summary>Add session spend from before Start</summary>
-<p>Each session contributes its own earlier metered spend. Select workers separately.</p>
+<p>Add each session’s own earlier spend. Select workers separately.</p>
 <div id="round-dates"></div>
 <fieldset><legend>Sessions and lifetime estimates</legend><div id="round-session-picker"></div></fieldset>
 <p class="status" id="round-picker-status" role="status"></p>
@@ -94,10 +95,14 @@ dialog input { margin-bottom:.7rem }
 <p>The hub receives the title, total USD and coverage.</p>
 <p id="round-account"></p>
 <form id="round-login" hidden>
+<div class="field-row">
 <label for="round-email">Hub email</label>
 <input id="round-email" name="email" type="email" autocomplete="username" required>
+</div>
+<div class="field-row">
 <label for="round-password">Hub password</label>
 <input id="round-password" name="password" type="password" autocomplete="current-password" required>
+</div>
 <button type="submit">Sign in</button>
 </form>
 <p class="status" id="round-review-status" role="status"></p>

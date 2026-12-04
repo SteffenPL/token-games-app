@@ -45,3 +45,14 @@ button.secondary:hover {background:#e2e9de}
   font-weight:400; font-variant-numeric:tabular-nums; white-space:nowrap;
 }
 .usd strong {font-weight:700}
+
+.field-row,.form-fields p:has(> label) {
+  display:grid;grid-template-columns:minmax(8rem,11rem) minmax(0,25rem);
+  align-items:center;gap:.4rem 1rem;margin:.8rem 0;
+}
+.field-row > :is(input,select,textarea),.form-fields p > :is(input,select,textarea) {min-width:0;max-width:100%;width:100%;margin:0}
+.form-fields .helptext {grid-column:2}
+@media(max-width:40rem){
+  .field-row,.form-fields p:has(> label) {grid-template-columns:minmax(0,1fr);max-width:25rem}
+  .form-fields .helptext {grid-column:1}
+}

@@ -17,7 +17,7 @@ Open the loopback URL it prints. The app prefers port 4173 and selects another f
 
 ## Use LunaRoute from a terminal
 
-Open a new terminal after installing `sysone`. Run `sysone login` and paste the key issued on the hub’s [LunaRoute page](https://token-games.exe.xyz/lunaroute). The page has an example decision request. Use `sysone --help` for command usage and `sysone models` for supported model IDs and request shapes. Choose a model by setting the `model` field in your request JSON.
+Open a new terminal after installing `sysone`. Run `sysone login` and paste the key issued on the hub’s [LunaRoute page](https://token-games.exe.xyz/lunaroute). The page lists the models and their uses. Use `sysone --help` for command usage and `sysone models` for supported model IDs and request shapes. Choose a model by setting the `model` field in your request JSON.
 
 Pass a JSON request on standard input to `sysone decide` to get the answers as JSON. On macOS or Linux, use `sysone decide < request.json`. In Windows PowerShell, use `Get-Content -Raw request.json | sysone decide`. Existing `tg` commands work as an alias after upgrading, using the same local credentials and receipts.
 

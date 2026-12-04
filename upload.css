@@ -1,4 +1,3 @@
-form {display:flex;align-items:end;gap:1rem;flex-wrap:wrap}
 input,button,select {font:inherit}
 input:not([type=checkbox]) {display:block;width:min(100%,25rem);padding:.7rem;background:#fffdf7;border:1px solid #716e65}
 button:hover:not(:disabled) {background:#374f35}
@@ -6,13 +5,12 @@ button:disabled {opacity:.55;cursor:default}
 details {margin:.75rem 0;padding:.6rem 0;border-top:1px solid #cbc7bd}
 summary {cursor:pointer;overflow-wrap:anywhere}
 label {overflow-wrap:anywhere}
-#session-dates label {display:block}
 select {display:block;max-width:100%;padding:.45rem;background:#fffdf7;border:1px solid #716e65}
-#session-dates {display:flex;flex-wrap:wrap;gap:1rem;margin-bottom:1rem}
+#session-dates {margin-bottom:1rem}
+.project-field > div {display:flex;align-items:center;flex-wrap:wrap;gap:.6rem}
+.project-field select {min-width:0}
 pre {padding:1rem;background:#fffdf7;overflow:auto;max-height:28rem;white-space:pre-wrap;overflow-wrap:anywhere}
 .session-actions {display:flex;align-items:end;flex-wrap:wrap;gap:.75rem}
-.session-actions label {min-width:0;max-width:100%}
-.session-actions select {max-width:min(100%,22rem)}
 .session-table {overflow:auto;margin:1rem 0}
 .session-table table {border-collapse:collapse;width:100%}
 .session-table th,.session-table td {border-bottom:1px solid #cbc7bd;padding:.65rem;text-align:left;vertical-align:top}
@@ -21,7 +19,7 @@ pre {padding:1rem;background:#fffdf7;overflow:auto;max-height:28rem;white-space:
 .session-table input {margin:.2rem}
 .session-folder {display:block;font-size:.85rem;overflow-wrap:anywhere;max-width:22rem}
 #status {position:sticky;bottom:0;background:#f5f2ea;color:#263f27}
-@media(max-width:40rem) {form,.session-actions {align-items:stretch;flex-direction:column}}
+@media(max-width:40rem) {.project-field > div {align-items:stretch;flex-direction:column}}
 #records {overflow-wrap:anywhere}
 .preview-session,.preview-artifact {border-top:1px solid #cbc7bd;margin-top:1.5rem;padding-top:1rem}
 .preview-artifact h4,.preview-session h3 {margin-top:0}

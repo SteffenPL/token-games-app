@@ -14,7 +14,10 @@ const SessionDates = {
     from.required = to.required = true;
     function field(title, input) {
       const label = document.createElement('label');
-      label.append(title, input);
+      const name = document.createElement('span');
+      name.textContent = title;
+      label.className = 'field-row';
+      label.append(name, input);
       return label;
     }
     const start = field('From (local time)', from), end = field('Until (local time)', to);
