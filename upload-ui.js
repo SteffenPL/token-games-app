@@ -1,6 +1,6 @@
 'use strict';
 const byId = id => document.getElementById(id);
-let email = null;
+let accountSession = null;
 let preview = null;
 let previewObserver;
 let sessions = [];
@@ -27,13 +27,14 @@ async function migrateExclusions() {
 function announce(text) { byId('status').textContent = text; }
 
 async function api(action, body) {
+  const expected = accountSession;
   const response = await fetch('/api/uploads/' + action, body === undefined ? {} : {
-    method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body)
+    method: 'POST', headers: {'Content-Type':'application/json', 'X-Workspace-Session':expected},
+    body: JSON.stringify(body)
   });
   const value = await response.json();
-  if (response.status === 401 && action !== 'login') {
-    email = null; selected.clear(); artifactChoices.clear(); clearReview(); drawSessions(); drawAccount();
-  }
+  if (response.status === 401) leaveUpload();
+  if (expected !== accountSession) throw new Error('Sign in again to continue.');
   if (!response.ok) {
     const prefix = value.uploaded ? value.uploaded + ' already uploaded. ' : '';
     throw new Error(prefix + (value.error || 'Request failed.'));
@@ -41,10 +42,17 @@ async function api(action, body) {
   return value;
 }
 
+function leaveUpload() {
+  accountSession = null;
+  selected.clear(); artifactChoices.clear(); clearReview();
+  sessions = []; excluded.clear(); drawSessions();
+  location.replace('/login?next=%2Fuploads');
+}
+
 function updateButtons() {
   const tooMany = selected.size > 200;
   byId('batch-limit').hidden = !tooMany;
-  byId('prepare').disabled = byId('prepare-unscanned').disabled = busy || !email || !selected.size || tooMany;
+  byId('prepare').disabled = byId('prepare-unscanned').disabled = busy || !accountSession || !selected.size || tooMany;
   byId('prepare').textContent = 'Review selection' + (selected.size ? ' (' + selected.size + ')' : '');
   byId('confirm').disabled = busy || !preview?.records ||
     (!byId('unscanned').hidden && !byId('confirm-unscanned').checked);
@@ -63,12 +71,6 @@ async function action(fn) {
   }
 }
 
-function drawAccount() {
-  byId('login').hidden = !!email;
-  byId('account').hidden = !email;
-  byId('identity').textContent = email || '';
-  updateButtons();
-}
 function clearReview() {
   previewObserver?.disconnect();
   previewObserver = undefined;
@@ -243,21 +245,6 @@ async function loadSessions() {
   clearReview(); drawSessions(); announce(sessions.length + ' sessions found.');
 }
 
-byId('login').onsubmit = event => {
-  event.preventDefault();
-  action(async () => {
-    const form = byId('login');
-    const {email: address, password} = Object.fromEntries(new FormData(form));
-    form.elements.password.value = '';
-    email = (await api('login', {email:address,password})).email;
-    clearReview(); drawAccount(); announce('Signed in.');
-  });
-};
-byId('logout').onclick = () => action(async () => {
-  try { await api('logout', {}); }
-  finally { email = null; selected.clear(); artifactChoices.clear(); clearReview(); drawSessions(); drawAccount(); }
-  announce('Signed out.');
-});
 byId('refresh').onclick = () => action(loadSessions);
 function reviewText(tag, text, className) {
   const element = document.createElement(tag);
@@ -421,7 +408,18 @@ byId('discard').onclick = () => action(async () => {
 });
 action(async () => {
   const status = await api('status');
-  email = status.email; drawAccount();
-  byId('destination').textContent = status.hub || 'Configure the hub address to enable sign-in.';
+  accountSession = status.session;
+  if (!accountSession) return leaveUpload();
   await loadSessions();
 });
+
+async function checkAccount() {
+  const expected = accountSession;
+  if (!expected) return;
+  try {
+    const {session} = await api('status');
+    if (accountSession === expected && session !== expected) leaveUpload();
+  } catch {}
+}
+addEventListener('pageshow', event => { if (event.persisted) checkAccount(); });
+addEventListener('focus', checkAccount);

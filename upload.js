@@ -163,6 +163,16 @@ function createUploadHandler({listSessions, run, hubOrigin, scan, install = inst
   let preview;
   let busy = false;
 
+  function activeAccount() {
+    if (account?.expires != null && account.expires <= Date.now()) account = preview = undefined;
+    return account;
+  }
+
+  function identityStatus() {
+    const current = activeAccount();
+    return {email:current?.email ?? null, staff:current?.staff ?? false, session:current?.session ?? null};
+  }
+
   async function exclusionMarkers() {
     try {
       await fs.mkdir(exclusionDir, {recursive:true, mode:0o700});
@@ -182,37 +192,39 @@ function createUploadHandler({listSessions, run, hubOrigin, scan, install = inst
     }
   }
 
-  function origin() {
+  function configuredOrigin() {
     let url;
     try { url = new URL(hubOrigin); } catch {}
     if (!url || url.username || url.password || !(url.protocol === 'https:' ||
         (url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname))))
-      throw new UploadError('Configure the hub HTTPS address before signing in.', 503);
+      return null;
     return url.origin;
   }
 
   async function remote(endpoint, body, token, headers) {
-    const response = await fetch(origin() + endpoint, {
+    const hub = configuredOrigin();
+    if (!hub) throw new UploadError('Configure the hub HTTPS address before signing in.', 503);
+    const response = await fetch(hub + endpoint, {
       method: 'POST', redirect: 'error', signal: AbortSignal.timeout(30000),
       headers: {'Content-Type': 'application/json', ...(token ? {Authorization: 'Bearer ' + token} : {}), ...headers},
       body: JSON.stringify(body)
     });
     if (response.status === 401) {
       if (token && account?.token === token) account = preview = undefined;
-      throw new UploadError('Sign in with your hub email and password.', 401);
+      throw new UploadError(token ? 'Sign in with your hub email and password.' : 'Email or password is incorrect.', 401);
     }
     if (!response.ok) throw new UploadError('The hub declined the request (HTTP ' + response.status + ').', 502);
     return response.status === 204 ? {} : response.json();
   }
 
-  async function scanPreview() {
-    const records = structuredClone(preview.basicRecords);
+  async function scanPreview(selection) {
+    const records = structuredClone(selection.basicRecords);
     for (const record of records) {
       record.record.scan = await maskAndScan(record, scan);
       if (Buffer.byteLength(JSON.stringify(record)) > maxRecord)
         throw new UploadError('A scanned record exceeds the 16 MiB upload limit.', 413);
     }
-    preview.records = records;
+    selection.records = records;
   }
 
   function review() {
@@ -227,11 +239,19 @@ function createUploadHandler({listSessions, run, hubOrigin, scan, install = inst
   }
 
   async function handle(req, res) {
+    const route = req.url.split('?')[0];
     const files = {'/uploads': ['upload.html','text/html'], '/upload-ui.js': ['upload-ui.js','text/javascript'],
-      '/upload.css': ['upload.css','text/css']};
-    if (req.method === 'GET' && Object.hasOwn(files, req.url)) {
-      const [name, type] = files[req.url];
-      const data = await fs.readFile(path.join(__dirname, name));
+      '/upload.css': ['upload.css','text/css'], '/login': ['login.html','text/html'], '/login.js': ['login.js','text/javascript']};
+    if (req.method === 'GET' && Object.hasOwn(files, route)) {
+      if (route === '/uploads' && !activeAccount()) {
+        res.writeHead(303, {Location:'/login?next=%2Fuploads', 'Cache-Control':'no-store'});
+        res.end();
+        return true;
+      }
+      const [name, type] = files[route];
+      let data = await fs.readFile(path.join(__dirname, name), 'utf8');
+      if (type === 'text/html')
+        data = await require('./navigation-shell').renderLocalPage(data, configuredOrigin());
       res.writeHead(200, {'Content-Type': type + '; charset=utf-8', 'Cache-Control': 'no-store',
         'Content-Security-Policy': "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"});
       res.end(data); return true;
@@ -239,27 +259,41 @@ function createUploadHandler({listSessions, run, hubOrigin, scan, install = inst
     if (!req.url.startsWith('/api/uploads/')) return false;
     const action = req.url.slice('/api/uploads/'.length);
     if (action === 'status' && req.method === 'GET') {
-      let hub = null;
-      try { hub = origin(); } catch {}
-      send(res, 200, {email: account?.email ?? null, hub}); return true;
+      send(res, 200, {...identityStatus(), hub:configuredOrigin()}); return true;
     }
     if (req.method !== 'POST') { send(res, 405, {error: 'POST required.'}); return true; }
     if (busy) { send(res, 409, {error: 'Another upload action is in progress.'}); return true; }
     busy = true;
     try {
+      const current = activeAccount();
+      const expected = req.headers['x-workspace-session'];
+      function requireSameAccount() {
+        if (current !== activeAccount())
+          throw new UploadError('Sign in with your hub email and password.', 401);
+      }
+      if (action !== 'login' && (action !== 'logout' || expected) &&
+          (!current || (expected && expected !== current.session)))
+        throw new UploadError('Sign in with your hub email and password.', 401);
       const body = await readBody(req);
       let result = {};
       if (action === 'login') {
         if (typeof body.email !== 'string' || typeof body.password !== 'string')
           throw new UploadError('Enter your email and password.');
         const identity = await remote('/api/local/login', {email:body.email, password:body.password});
-        if (!identity.token || !identity.email) throw new UploadError('Unexpected sign-in response.', 502);
-        account = identity; preview = undefined;
-        result = {email: account.email};
+        if (typeof identity.token !== 'string' || !identity.token || typeof identity.email !== 'string' || !identity.email)
+          throw new UploadError('Unexpected sign-in response.', 502);
+        const expiry = Date.parse(identity.expires_at);
+        account = {email:identity.email, token:identity.token, staff:identity.staff === true,
+          expires:Number.isFinite(expiry) ? expiry : null, session:randomUUID()};
+        preview = undefined;
+        result = identityStatus();
       } else if (action === 'logout') {
         const token = account?.token;
         account = preview = undefined;
-        if (token) await remote('/api/local/logout', {}, token);
+        if (token) {
+          try { await remote('/api/local/logout', {}, token); }
+          catch (error) { if (error.status !== 401) throw error; }
+        }
       } else if (action === 'list') {
         const sessions = await groupSessions(await listSessions(body.range));
         const markers = await exclusionMarkers();
@@ -282,7 +316,6 @@ function createUploadHandler({listSessions, run, hubOrigin, scan, install = inst
       } else if (action === 'discard') {
         preview = undefined;
       } else if (action === 'prepare') {
-        if (!account) throw new UploadError('Sign in before preparing an upload.', 401);
         preview = undefined;
         if (!Array.isArray(body.ids) || !body.ids.length || body.ids.length > 200)
           throw new UploadError('Select between 1 and 200 sessions per batch.');
@@ -331,11 +364,13 @@ function createUploadHandler({listSessions, run, hubOrigin, scan, install = inst
           if (bytes > 32 * 1024 * 1024) throw new UploadError('Review a smaller batch (32 MiB maximum).', 413);
           records.push(record);
         }
+        requireSameAccount();
         preview = {key:randomUUID(), basicRecords:records, next:0, omissions};
         if (body.bypassScan === true) bypassScan();
         else {
-          try { await scanPreview(); } catch {}
+          try { await scanPreview(preview); } catch {}
         }
+        requireSameAccount();
         result = review();
       } else if (['install-scanner','rescan','bypass'].includes(action)) {
         if (!account || !preview || preview.key !== body.key || preview.records)
@@ -347,9 +382,11 @@ function createUploadHandler({listSessions, run, hubOrigin, scan, install = inst
             try { await install(); }
             catch { throw new UploadError('Automatic Betterleaks installation failed. Use the manual installation or rescan after checking setup.', 502); }
           }
-          try { await scanPreview(); }
+          requireSameAccount();
+          try { await scanPreview(preview); }
           catch { throw new UploadError('Betterleaks did not complete the scan. Check the installation and try again.', 409); }
         }
+        requireSameAccount();
         preview.key = randomUUID();
         result = review();
       } else if (action === 'confirm') {
@@ -363,11 +400,14 @@ function createUploadHandler({listSessions, run, hubOrigin, scan, install = inst
         for (const [index, record] of pending.entries()) {
           // A different workspace can change preferences while the previous request is in flight.
           if (index > 0) await requireAllowed([record.session_id]);
-          await remote('/api/uploads', record, account.token);
+          requireSameAccount();
+          await remote('/api/uploads', record, current.token);
+          requireSameAccount();
           preview.next++;
         }
         result = {uploaded: preview.next}; preview = undefined;
       } else throw new UploadError('Unknown action.', 404);
+      if (action !== 'login' && action !== 'logout') requireSameAccount();
       send(res, 200, result);
     } catch (error) {
       const message = error instanceof UploadError ? error.message : 'Could not complete this action. Check AgentsView and the hub connection, then retry.';
@@ -376,10 +416,12 @@ function createUploadHandler({listSessions, run, hubOrigin, scan, install = inst
     return true;
   }
 
-  handle.accountEmail = () => account?.email ?? null;
+  handle.accountEmail = () => identityStatus().email;
+  handle.configuredOrigin = configuredOrigin;
   handle.submitRound = ({key, title, amount_usd, coverage}) => {
-    if (!account) throw new UploadError('Sign in with your hub email and password.', 401);
-    return remote('/api/rounds', {title, amount_usd, coverage}, account.token, {'Idempotency-Key':key});
+    const current = activeAccount();
+    if (!current) throw new UploadError('Sign in with your hub email and password.', 401);
+    return remote('/api/rounds', {title, amount_usd, coverage}, current.token, {'Idempotency-Key':key});
   };
   return handle;
 }

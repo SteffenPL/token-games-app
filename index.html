@@ -32,10 +32,8 @@ dialog input { margin-bottom:.7rem }
 </style>
 <script defer src="/session-dates.js"></script>
 <script defer src="/meter-ui.js"></script>
-<link rel="stylesheet" href="/shell.css"><script defer src="/navigation.js"></script></head><body><a class="skip" href="#page-heading">Skip to content</a><header class="mast"><div class="brand">Token Games <span class="place">On this laptop</span></div><a class="bridge" data-hub-path="/" hidden>Online hub</a></header><nav class="subnav" aria-label="Local workspace pages">
-<a href="/#setup">Setup</a><a href="/#agentsview">AgentsView</a><a href="/#round">Capture</a><a href="/#sessions">Session info</a><a href="/uploads">Session upload</a>
-</nav>
-<main id="main"><h1 id="page-heading" tabindex="-1"></h1>
+<link rel="stylesheet" href="/shell.css"><script defer src="/navigation.js"></script></head><body><!--local-navigation-->
+<main id="main" tabindex="-1"><h1 id="page-heading" tabindex="-1"></h1>
 <p id="setup-notice" hidden>AgentsView needs attention. <a href="/#setup">Open setup</a></p>
 
 <section data-page="/agentsview" hidden class="feature" aria-label="AgentsView controls">
@@ -68,7 +66,7 @@ dialog input { margin-bottom:.7rem }
 <p id="readiness" role="status"></p>
 <button type="button" id="setup-action" hidden></button>
 <details id="install"><summary>Manual AgentsView command</summary><pre><code id="manual-command"></code></pre></details>
-<small>The daemon keeps running after you close npm. Stop it with <code>agentsview daemon stop</code>.</small><p><a class="button" href="/#agentsview">Continue to AgentsView</a></p></section>
+<small>The daemon keeps running after you close npm. Stop it with <code>agentsview daemon stop</code>.</small><p><a class="button" href="/#agentsview">Continue to AgentsView</a> · <a data-hub-path="/setup" hidden>Hub installation guide</a></p></section>
 <section data-page="/sessions" hidden aria-labelledby="sessions-heading">
 <div class="row"><h2 id="sessions-heading">Session costs</h2>
 <button type="button" id="refresh">Refresh all sessions</button></div>

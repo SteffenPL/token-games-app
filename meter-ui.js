@@ -321,6 +321,7 @@ async function openRoundReview() {
     el('capture-status').textContent = '';
     const account = await request('/api/uploads/status', false);
     roundEmail = account.email;
+    window.dispatchEvent(new Event('workspace-account-change'));
     if (review.submitted) return;
     renderReview();
     el('round-review').showModal();
@@ -351,6 +352,7 @@ el('round-login').addEventListener('submit', async event => {
       email: el('round-email').value, password: el('round-password').value,
     });
     roundEmail = account.email;
+    window.dispatchEvent(new Event('workspace-account-change'));
     renderReview();
   } catch (error) {
     el('round-review-status').textContent = error.message;

@@ -66,11 +66,15 @@ test('preview freezes exact selected records, supports retry, and never sends lo
     const r = await fetch(local + '/api/uploads/' + action, {method:'POST',body:JSON.stringify(body)});
     return {status:r.status,body:await r.json()};
   };
-  assert.equal((await post('list',{})).body.sessions.length,3);
+  assert.equal((await post('list',{})).status,401);
+  assert.equal((await post('exclusion',{ids:['one'],exclude:true})).status,401);
   assert.equal((await post('prepare',{ids:['one']})).status,401);
   assert.deepEqual(calls,[]);
   const login = await post('login',{email:'a@example.test',password:'test'});
-  assert.deepEqual(login.body,{email:'a@example.test'});
+  assert.equal(login.body.email,'a@example.test');
+  assert.equal(login.body.staff,false);
+  assert.equal(typeof login.body.session,'string');
+  assert.equal((await post('list',{})).body.sessions.length,3);
   const preview = (await post('prepare',{ids:['one','two']})).body;
   assert.equal(preview.records.length,2);
   const {started_at, messages} = preview.records[0].record;
@@ -241,6 +245,7 @@ test('Never upload persists across workspaces and blocks stale previews before s
   const first = await workspace();
   const second = await workspace();
   await first('login', {email:'a@example.test', password:'test'});
+  await second('login', {email:'a@example.test', password:'test'});
   const selection = {ids:['one','two'], bypassScan:true};
   const preview = await first('prepare', selection);
   assert.equal((await second('exclusion', {ids:['two'], exclude:true})).status, 200);
@@ -258,4 +263,52 @@ test('Never upload persists across workspaces and blocks stale previews before s
   assert.equal((await first('confirm', {key:fresh.key, confirmUnscanned:true})).status, 503);
   assert.equal((await first('prepare', selection)).status, 503);
   assert.equal(uploads, 0);
+});
+
+test('the upload route redirects before sign-in and stale tabs cannot act under a different account', async t => {
+  let uploads = 0;
+  const hubOrigin = await serve(t, async (req,res) => {
+    if (req.url === '/api/local/login') {
+      const chunks = [];
+      for await (const chunk of req) chunks.push(chunk);
+      const {email} = JSON.parse(Buffer.concat(chunks));
+      return res.end(JSON.stringify({email, token:'token-' + email, staff:email.startsWith('staff@')}));
+    }
+    if (req.url === '/api/uploads') {
+      uploads++;
+      return res.writeHead(401).end();
+    }
+    res.writeHead(404).end();
+  });
+  const {run} = archive();
+  const local = await serve(t, createUploadHandler({hubOrigin, run, exclusionDir:await temporaryExclusions(t),
+    listSessions:async () => [{id:'one'}]}));
+  const post = async (action, body, session) => {
+    const response = await fetch(local + '/api/uploads/' + action, {method:'POST',
+      headers:session ? {'X-Workspace-Session':session} : {}, body:JSON.stringify(body)});
+    return {status:response.status, ...await response.json()};
+  };
+  const status = async () => (await fetch(local + '/api/uploads/status')).json();
+  const redirect = await fetch(local + '/uploads', {redirect:'manual'});
+  assert.equal(redirect.status,303);
+  assert.equal(redirect.headers.get('Location'),'/login?next=%2Fuploads');
+  assert.match(await (await fetch(local + redirect.headers.get('Location'))).text(), /id="workspace-login"/);
+  assert.deepEqual(await status(),{email:null,staff:false,session:null,hub:hubOrigin});
+  const first = await post('login',{email:'staff@example.test',password:'test'});
+  assert.equal(first.staff,true);
+  const allowed = await fetch(local + '/uploads', {redirect:'manual'});
+  assert.equal(allowed.status,200);
+  assert.match(await allowed.text(), /<h1>Session uploads<\/h1>/);
+  const preview = await post('prepare',{ids:['one'],bypassScan:true},first.session);
+  const second = await post('login',{email:'attendee@example.test',password:'test'});
+  assert.equal(second.staff,false);
+  assert.notEqual(first.session,second.session);
+  assert.equal((await post('list',{},first.session)).status,401);
+  assert.equal((await post('logout',{},first.session)).status,401);
+  assert.equal((await post('confirm',{key:preview.key,confirmUnscanned:true},second.session)).status,409);
+  assert.equal(uploads,0);
+  const current = await post('prepare',{ids:['one'],bypassScan:true},second.session);
+  assert.equal((await post('confirm',{key:current.key,confirmUnscanned:true},second.session)).status,401);
+  assert.equal(uploads,1);
+  assert.equal((await status()).email,null);
 });

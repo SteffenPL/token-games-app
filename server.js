@@ -5,6 +5,7 @@ const { createMeter, daemonConnection, listSessions, run, syncLocal } = require(
 const { createUploadHandler, readBody } = require('./upload');
 const { createRoundReview } = require('./round');
 
+const { renderLocalPage } = require('./navigation-shell');
 const { createSetup } = require('./status');
 const setup = createSetup();
 
@@ -58,7 +59,7 @@ const server = http.createServer(async (request, response) => {
       const file = files[request.url];
       const content = await fs.promises.readFile(path.join(__dirname, file));
       response.writeHead(200, { 'Content-Type': file.endsWith('.css') ? 'text/css' : file.endsWith('.js') ? 'text/javascript' : 'text/html; charset=utf-8' });
-      return response.end(content);
+      return response.end(file.endsWith('.html') ? await renderLocalPage(content, uploads.configuredOrigin()) : content);
     }
     if (request.method === 'GET' && request.url === '/api/status') return json(response, 200, setup.snapshot());
     if (request.method === 'GET' && request.url === '/api/capture') return json(response, 200, meter.state());
