@@ -45,6 +45,7 @@ for (const harness of ['claude', 'codex']) {
     } else {
       assert.deepEqual(calls[0].args.slice(-1), ['--resume']);
       assert.deepEqual(calls[0].args.slice(0, 2), ['-c', 'model_provider="lunaroute"']);
+      assert.ok(calls[0].args.includes('model_providers.lunaroute.name="LunaRoute"'));
       assert.ok(calls[0].args.includes('-c'));
       assert.ok(calls[0].args.includes('model_providers.lunaroute.wire_api="responses"'));
       assert.ok(calls[0].args.includes('features.api_key_model_discovery=true'));

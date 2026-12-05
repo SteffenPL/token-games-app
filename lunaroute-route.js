@@ -4,6 +4,7 @@ const { spawn } = require('node:child_process');
 
 const CODEX_OVERRIDES = [
   'model_provider="lunaroute"',
+  'model_providers.lunaroute.name="LunaRoute"',
   'model_providers.lunaroute.base_url="https://gw.lunaroute.com/v1"',
   'model_providers.lunaroute.model_catalog_url="https://gw.lunaroute.com/v1/codex/models"',
   'model_providers.lunaroute.env_key="LUNAROUTE_API_KEY"',
