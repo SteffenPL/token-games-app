@@ -23,6 +23,7 @@ body {background:var(--paper);color:var(--ink);max-width:72rem;margin:0 auto;pad
 .nav-group summary::-webkit-details-marker {display:none}
 .nav-group summary::after {content:"⌄";margin-left:.35rem;color:var(--forest)}
 .nav-group[open] summary {color:var(--ink)}
+.nav-group[data-current=true] summary {color:var(--ink);border-bottom:2px solid var(--forest)}
 .nav-group-links {position:absolute;z-index:5;top:100%;left:0;display:grid;min-width:13rem;padding:.4rem;background:var(--paper);border:1px solid var(--rule);box-shadow:0 8px 24px #202e2518}
 .nav-group-links a {padding:0 .65rem}
 .nav-group-links a[aria-current=page] {border-color:var(--forest);color:var(--ink)}

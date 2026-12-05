@@ -15,11 +15,12 @@
     const current = location.pathname === '/uploads' ? '/sessions' : location.pathname.startsWith('/uploads/') ? '/uploads' :
       location.pathname === '/' ? ({'#setup':'/setup','#agentsview':'/agentsview','#round':'/capture',
         '#sessions':'/sessions','#investment':'/investment'}[localHash] || '/setup') : location.pathname;
+    for (const group of document.querySelectorAll('.nav-group')) group.removeAttribute('data-current');
     for (const link of document.querySelectorAll('.subnav a')) {
       if (link.getAttribute('href') === current || link.getAttribute('href') === '/#' +
           ({'/setup':'setup','/agentsview':'agentsview','/capture':'round','/sessions':'sessions','/investment':'investment'}[current] || '')) {
         link.setAttribute('aria-current', 'page');
-        link.closest('.nav-group')?.setAttribute('open', '');
+        link.closest('.nav-group')?.setAttribute('data-current', 'true');
       } else link.removeAttribute('aria-current');
     }
   }
