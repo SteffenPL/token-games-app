@@ -10,7 +10,7 @@ const beginMarker = '# >>> Token Games CLI >>>';
 const endMarker = '# <<< Token Games CLI <<<';
 const legacyMarker = '# Token Games CLI';
 const installedFiles = [
-  'tg.js', 'sysone.js', 'capture-cli.js', 'local-runtime.js', 'uninstall-cli.js',
+  'tg.js', 'sysone.js', 'systemone.js', 'capture-cli.js', 'investment-cli.js', 'local-runtime.js', 'uninstall-cli.js',
   'lunaroute-login.js', 'lunaroute-route.js', 'lunaroute-models.json', 'decision-usage.js',
   'systemone-models.json',
 ];
@@ -153,7 +153,7 @@ function removeInstallation(home, platform, env) {
     validBin = info.isDirectory() && !info.isSymbolicLink();
   } catch (error) { if (error.code !== 'ENOENT') throw error; }
   if (validBin) {
-    for (const [command, target, extension] of [['tg', 'tg'], ['sysone', 'sysone']].flatMap(([name, entry]) =>
+    for (const [command, target, extension] of [['tg', 'tg'], ['systemone', 'systemone'], ['sysone', 'sysone']].flatMap(([name, entry]) =>
       platform === 'win32' ? [[name, entry, '.cmd']] : [[name, entry, '']])) {
       const shim = path.join(bin, command + extension);
       if (isLauncher(shim, target)) removed += Number(removeIfFile(shim));

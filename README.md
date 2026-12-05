@@ -1,6 +1,6 @@
 # Token Games on your laptop
 
-The [hub Setup page](https://token-games.exe.xyz/) has the one-command installer and manual commands for macOS, Linux, and Windows. The installer downloads this app, sets up missing tools, installs the `tg` command for your user, and starts the app. The older `sysone` command remains as a compatibility alias.
+The [hub Setup page](https://token-games.exe.xyz/) has the one-command installer and manual commands for macOS, Linux, and Windows. The installer downloads this app, sets up missing tools, installs the `tg` command for your user, and starts the app.
 
 For manual setup, install Node.js 22+ (including npm) and AgentsView, then start the daemon with `agentsview daemon start`. To get and start the app:
 
@@ -41,23 +41,23 @@ Launch Claude Code or Codex for one session through LunaRoute, or with their nor
 ```sh
 tg lunaroute claude on
 tg lunaroute claude off
-tg lunaroute codex on
+tg lunaroute codex run
 tg lunaroute codex off
 ```
 
-Pass normal CLI arguments after `on` or `off`, such as `tg lunaroute codex on -- --resume`. The `on` launch reads the key from Token Games’ private local store and passes it only to the child process. Claude Code receives LunaRoute’s Anthropic-compatible environment; Codex receives provider settings through its `-c` overrides. Neither launch edits Claude Code or Codex config files. `off` does not read the LunaRoute key. Exiting the app ends the routed session.
+Pass normal CLI arguments after `on`, `run` or `off`, such as `tg lunaroute codex run -- --resume`. The routed launch reads the key from Token Games’ private local store and passes it only to the child process. Claude Code receives LunaRoute’s Anthropic-compatible environment; Codex receives provider settings through its `-c` overrides. Neither launch edits Claude Code or Codex config files. `off` does not read the LunaRoute key. Exiting the app ends the routed session.
 
 Choose a model with Claude Code’s `--model` option or Codex’s `/model` picker. `tg lunaroute models` lists featured choices; check the [live LunaRoute catalog](https://docs.lunaroute.com/models/) for current availability and IDs.
 
 ### System One
 
-Use `tg sysone models` for supported decision and extraction models. Choose one by setting `model` in your request JSON. Pipe a request to `tg sysone decide` to get its answer as JSON. On macOS or Linux, use `tg sysone decide < request.json`. In Windows PowerShell, use `Get-Content -Raw request.json | tg sysone decide`.
+Use `tg systemone models` for supported decision and extraction models. Choose one by setting `model` in your request JSON. Pipe a request to `tg systemone decide` to get its answer as JSON. On macOS or Linux, use `tg systemone decide < request.json`. In Windows PowerShell, use `Get-Content -Raw request.json | tg systemone decide`.
 
 ### Uninstall
 
 Run `tg uninstall` in a terminal. It asks before removing the installed command and PATH entry. It separately asks whether to delete the local LunaRoute key, usage receipts, upload exclusions, and downloaded Betterleaks folders. It does not delete your Token Games checkout, AgentsView data, or Claude Code/Codex config. To revoke LunaRoute access on the hub, ask an organizer to disable your account under **Administration → Users**.
 
-Each completed System One request contributes one content-free receipt under `~/.token-games/decision-receipts`. Capture counts the answers and the provider’s reported input/output tokens using the request completion time. The reference estimate is $0.038 per million input tokens for Clef Flash and $0.035 for Djev, with free output. Missing usage or pricing makes the capture partial or unavailable. Unknown request outcomes are recorded without a retry. The decision game fee multiplies this estimate by `TOKEN_GAMES_DECISION_MULTIPLIER` (a nonnegative whole number, default 1, set when starting the app). Round submissions use the combined AgentsView and decision reference estimate. Keep agent tools calling `tg sysone decide` directly so a second adapter does not report the same System One usage as agent spend.
+Each completed System One request contributes one content-free receipt under `~/.token-games/decision-receipts`. Capture counts the answers and the provider’s reported input/output tokens using the request completion time. The reference estimate is $0.038 per million input tokens for Clef Flash and $0.035 for Djev, with free output. Missing usage or pricing makes the capture partial or unavailable. Unknown request outcomes are recorded without a retry. The decision game fee multiplies this estimate by `TOKEN_GAMES_DECISION_MULTIPLIER` (a nonnegative whole number, default 1, set when starting the app). Round submissions use the combined AgentsView and decision reference estimate. Keep agent tools calling `tg systemone decide` directly so a second adapter does not report the same System One usage as agent spend.
 
 ## Measure spend
 

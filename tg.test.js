@@ -11,7 +11,7 @@ test('tg help lists capture, LunaRoute, System One, and uninstall commands', asy
   assert.equal(code, 0);
   for (const item of [
     'tg capture start|stop', 'tg lunaroute login', 'tg lunaroute claude on|off',
-    'tg lunaroute codex on|off', 'tg sysone models', 'tg uninstall',
+    'tg lunaroute codex run|off', 'tg systemone models', 'tg uninstall',
   ]) assert.ok(stdout.includes(item), item);
 });
 
@@ -26,7 +26,7 @@ test('tg lunaroute models prints featured names, makers, and selectable IDs', as
 test('tg lunaroute Claude and Codex commands use the shared key and the requested on or off mode', async () => {
   const calls = [];
   for (const harness of ['claude', 'codex']) {
-    for (const mode of ['on', 'off']) {
+    for (const mode of harness === 'codex' ? ['run', 'off'] : ['on', 'off']) {
       const child = new EventEmitter();
       const code = await run(['lunaroute', harness, mode, '--', '--version'], {
         credentials: { load: async () => 'lr_test_value' },
@@ -50,9 +50,9 @@ test('tg lunaroute Claude and Codex commands use the shared key and the requeste
   assert.equal(calls[3].options.env.LUNAROUTE_API_KEY, undefined);
 });
 
-test('tg sysone dispatches requests to the System One CLI', async () => {
+test('tg systemone dispatches requests to the System One CLI', async () => {
   let stdout = '';
-  const code = await run(['sysone', 'models'], { output: { write: text => { stdout += text; } } });
+  const code = await run(['systemone', 'models'], { output: { write: text => { stdout += text; } } });
   assert.equal(code, 0);
   assert.match(stdout, /clef-flash \(questions\)/);
   assert.match(stdout, /clairic-flash \(fields\)/);

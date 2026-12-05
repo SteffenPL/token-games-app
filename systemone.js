@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 const { randomUUID } = require('node:crypto');
-const { createCredentialStore, promptForKey } = require('./lunaroute-login');
-const { runRoute } = require('./lunaroute-route');
+const { createCredentialStore } = require('./lunaroute-login');
 const models = require('./systemone-models.json');
 
 const ENDPOINT = 'https://gw.lunaroute.com/v1/systemone';
@@ -17,25 +16,23 @@ const pricedModelList = models.map((model) => {
     : `USD ${(inputNanodollars / 1000).toFixed(3)} per million input tokens`;
   return `${modelLine(model)}\n    Reference price: ${price}`;
 }).join('\n');
-const usage = 'Usage: tg sysone <command> [--help]';
+const usage = 'Usage: tg systemone <command> [--help]';
 const help = `${usage}
 
 Commands:
-  login    Save your LunaRoute API key locally (compatibility alias; use tg lunaroute login).
   models   List supported models and their request shapes.
   decide   Send a native System One JSON request from stdin.
 
 Models:
 ${models.map(modelLine).join('\n')}`;
 const commandHelp = {
-  login: 'Usage: tg lunaroute login\n\nEnter your LunaRoute API key at the hidden terminal prompt.',
-  models: 'Usage: tg sysone models\n\nList supported model IDs, request shapes, descriptions, and reference prices.',
-  decide: `Usage: tg sysone decide < request.json
+  models: 'Usage: tg systemone models\n\nList supported model IDs, request shapes, descriptions, and reference prices.',
+  decide: `Usage: tg systemone decide < request.json
 
 Send a native JSON object with model, state, and the selected model's questions or fields.
 Decision models write the answers map as JSON. Extraction models write JSON with answers and truncated.
 Native image and document inputs can be included when the model supports them.
-Run tg sysone models for the list of model IDs and request shapes.
+Run tg systemone models for the list of model IDs and request shapes.
 API reference: https://docs.lunaroute.com/api/systemone/`,
 };
 
@@ -52,7 +49,7 @@ function isObject(value) {
 }
 
 async function readRequest(input) {
-  if (input.isTTY) throw new CommandError('Pipe one JSON request to tg sysone decide on stdin.');
+  if (input.isTTY) throw new CommandError('Pipe one JSON request to tg systemone decide on stdin.');
   let size = 0;
   const chunks = [];
   let request;
@@ -70,7 +67,7 @@ async function readRequest(input) {
   }
 
   const model = isObject(request) && models.find(({ id }) => id === request.model);
-  if (!model) throw new CommandError('Set model to a supported ID from sysone models.');
+  if (!model) throw new CommandError('Set model to a supported ID from tg systemone models.');
 
   const { state } = request;
   const shape = request[model.shape];
@@ -137,10 +134,8 @@ async function run(argv, {
   output = process.stdout,
   errors = process.stderr,
   credentials = createCredentialStore(),
-  readKey = promptForKey,
   fetchDecision = globalThis.fetch,
   writeReceipt = (receipt) => require('./decision-usage').writeReceipt(receipt),
-  spawnProcess,
 } = {}) {
   try {
     const [command, option] = argv;
@@ -156,27 +151,12 @@ async function run(argv, {
       output.write(commandHelp[command] + '\n');
       return 0;
     }
-    if (command === 'claude' || command === 'codex') {
-      return await runRoute(argv, { credentials, errors, spawnProcess });
-    }
-    if (argv.length !== 1) throw new CommandError(usage + '\nRun sysone --help for available commands.');
+    if (argv.length !== 1) throw new CommandError(usage + '\nRun tg systemone --help for available commands.');
     if (command === 'models') {
       output.write(pricedModelList + '\n');
       return 0;
     }
-    if (command === 'login') {
-      if (!input.isTTY || !errors.isTTY) {
-        throw new CommandError('Run tg lunaroute login in a terminal to enter your LunaRoute API key.');
-      }
-      try {
-        await credentials.save(await readKey(input, errors));
-      } catch {
-        throw new CommandError('Could not save the LunaRoute API key locally.');
-      }
-      errors.write('LunaRoute key saved locally.\n');
-      return 0;
-    }
-    if (command !== 'decide') throw new CommandError(usage + '\nRun tg sysone --help for available commands.');
+    if (command !== 'decide') throw new CommandError(usage + '\nRun tg systemone --help for available commands.');
 
     const { request, model } = await readRequest(input);
     let key;

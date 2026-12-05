@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 'use strict';
 
-const { createCredentialStore } = require('./lunaroute-login');
+const { createCredentialStore, promptForKey } = require('./lunaroute-login');
 const { runInvestment, usage: investmentHelp } = require('./investment-cli');
 const { runCapture } = require('./capture-cli');
 const { routeHelp, runRoute } = require('./lunaroute-route');
-const { run: runSystemOne } = require('./sysone');
+const { run: runSystemOne } = require('./systemone');
 const { runUninstall, uninstallHelp } = require('./uninstall-cli');
 const routeModels = require('./lunaroute-models.json');
 
@@ -18,17 +18,17 @@ Capture local usage:
 Use LunaRoute:
   tg lunaroute login          Save the key from your Token Games LunaRoute page.
   tg lunaroute claude on|off  Launch Claude Code through LunaRoute or normally.
-  tg lunaroute codex on|off   Launch Codex through LunaRoute or normally.
+  tg lunaroute codex run|off  Run Codex through LunaRoute or normally.
   tg lunaroute models         List the featured models, makers, and model IDs.
 
 System One:
-  tg sysone models            List decision and extraction models.
-  tg sysone decide            Send a System One JSON request from stdin.
+  tg systemone models         List decision and extraction models.
+  tg systemone decide         Send a System One JSON request from stdin.
 
 Remove Token Games commands:
   tg uninstall                Remove the tg command; choose separately whether to delete local data.
 
-Use “tg help <command>” for details. The older sysone command remains available for compatibility.`;
+Use “tg help <command>” for details.`;
 
 const helpByCommand = {
   investment: investmentHelp,
@@ -38,10 +38,10 @@ const helpByCommand = {
   login                 Save your Token Games LunaRoute key in the private local key store.
   models                List featured models and their makers.
   claude on|off [args]  Route a Claude Code session through LunaRoute or use normal settings.
-  codex on|off [args]   Route a Codex session through LunaRoute or use normal settings.
+  codex run|off [args]  Run Codex through LunaRoute or use normal settings.
 
 ${routeHelp}`,
-  sysone: 'Usage: tg sysone <login|models|decide> [options]\n\nUse “tg sysone --help” for model details and request formats.',
+  systemone: 'Usage: tg systemone <models|decide> [options]\n\nUse “tg systemone --help” for model details and request formats.',
   uninstall: uninstallHelp,
 };
 
@@ -64,7 +64,7 @@ async function run(argv, dependencies = {}) {
   if (command === 'help') {
     const detail = helpByCommand[subcommand];
     if (!detail || rest.length) {
-      errors.write('Usage: tg help <capture|lunaroute|sysone|uninstall>\n');
+      errors.write('Usage: tg help <capture|investment|lunaroute|systemone|uninstall>\n');
       return 1;
     }
     output.write(detail + '\n');
@@ -78,9 +78,20 @@ async function run(argv, dependencies = {}) {
     return runInvestment(argv.slice(1), dependencies);
   }
   if (command === 'capture') return runCapture(argv.slice(1), dependencies);
-  if (command === 'sysone') return runSystemOne(argv.slice(1), dependencies);
+  if (command === 'systemone') return runSystemOne(argv.slice(1), dependencies);
   if (command === 'lunaroute') {
-    if (subcommand === 'login' && !rest.length) return runSystemOne(['login'], dependencies);
+    if (subcommand === 'login' && !rest.length) {
+      const credentials = dependencies.credentials || createCredentialStore();
+      try {
+        if (dependencies.input && !dependencies.input.isTTY) throw new Error('terminal');
+        await credentials.save(await (dependencies.readKey || promptForKey)(dependencies.input, errors));
+      } catch {
+        errors.write('Could not save the LunaRoute API key locally. Run tg lunaroute login in a terminal.\n');
+        return 1;
+      }
+      errors.write('LunaRoute key saved locally.\n');
+      return 0;
+    }
     if (subcommand === 'models' && !rest.length) return printRouteModels(output);
     if (subcommand === 'claude' || subcommand === 'codex') {
       return runRoute(argv.slice(1), {
@@ -93,11 +104,6 @@ async function run(argv, dependencies = {}) {
     return subcommand ? 1 : 0;
   }
   if (command === 'uninstall') return runUninstall(argv.slice(1), dependencies);
-  if (['login', 'models', 'decide'].includes(command)) return runSystemOne(argv, dependencies);
-  if (command === 'claude' || command === 'codex') {
-    return runRoute(argv, { credentials: dependencies.credentials || createCredentialStore(), errors,
-      spawnProcess: dependencies.spawnProcess });
-  }
   errors.write('Unknown command. Run “tg help” to see the available commands.\n');
   return 1;
 }

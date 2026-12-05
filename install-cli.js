@@ -62,21 +62,29 @@ function configureWindowsPath() {
 
 function install() {
   fs.mkdirSync(bin, { recursive: true });
-  for (const file of ['tg.js', 'sysone.js', 'capture-cli.js', 'investment-cli.js', 'local-runtime.js', 'uninstall-cli.js',
+  const oldSysone = path.join(bin, process.platform === 'win32' ? 'sysone.cmd' : 'sysone');
+  try {
+    const oldText = fs.readFileSync(oldSysone, 'utf8');
+    const pointsToOldLauncher = process.platform === 'win32'
+      ? oldText.startsWith('@echo off\r\nsetlocal DisableDelayedExpansion') && oldText.includes('%~dp0..\\sysone.js" %*')
+      : oldText.startsWith('#!/bin/sh\n') && oldText.includes('"${0%/*}/../sysone.js" "$@"');
+    if (pointsToOldLauncher && fs.lstatSync(oldSysone).isFile()) fs.unlinkSync(oldSysone);
+  } catch (error) { if (error.code !== 'ENOENT') throw error; }
+  for (const file of ['tg.js', 'systemone.js', 'capture-cli.js', 'investment-cli.js', 'local-runtime.js', 'uninstall-cli.js',
     'lunaroute-login.js', 'lunaroute-route.js', 'lunaroute-models.json', 'decision-usage.js', 'systemone-models.json']) {
     fs.copyFileSync(path.join(__dirname, file), path.join(installDir, file));
   }
 
   if (process.platform === 'win32') {
     const node = process.execPath.replaceAll('%', '%%');
-    for (const [command, entry] of [['tg.cmd', 'tg'], ['sysone.cmd', 'sysone']]) {
+    for (const [command, entry] of [['tg.cmd', 'tg']]) {
       const launcher = `@echo off\r\nsetlocal DisableDelayedExpansion\r\nif not exist "${node}" goto path_node\r\n"${node}" "%~dp0..\\${entry}.js" %*\r\nexit /b %errorlevel%\r\n:path_node\r\nnode.exe "%~dp0..\\${entry}.js" %*\r\nexit /b %errorlevel%\r\n`;
       fs.writeFileSync(path.join(bin, command), launcher);
     }
     configureWindowsPath();
   } else {
     const node = `'${process.execPath.replaceAll("'", "'\\''")}'`;
-    for (const [command, entry] of [['tg', 'tg'], ['sysone', 'sysone']]) {
+    for (const [command, entry] of [['tg', 'tg']]) {
       const launcher = `#!/bin/sh\nnode=${node}\n[ -x "$node" ] || node=node\nexec "$node" "\${0%/*}/../${entry}.js" "$@"\n`;
       const shim = path.join(bin, command);
       fs.writeFileSync(shim, launcher, { mode: 0o755 });

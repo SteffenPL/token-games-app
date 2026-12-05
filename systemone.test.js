@@ -6,7 +6,7 @@ const { EventEmitter } = require('node:events');
 const { PassThrough, Readable } = require('node:stream');
 const { test } = require('node:test');
 const { createCredentialStore, promptForKey } = require('./lunaroute-login');
-const { run } = require('./sysone');
+const { run } = require('./systemone');
 
 const key = 'mock-private-key';
 const image = 'data:image/png;base64,YWJj';
@@ -147,14 +147,13 @@ test('decide rejects a request with the wrong schema for its model', async () =>
 
 test('help and models describe the CLI without reading keys or contacting LunaRoute', async () => {
   for (const [args, expected] of [
-    [[], /Usage: tg sysone.*clairic-flash/s],
-    [['--help'], /Usage: tg sysone.*pplx-decider-v1\.3/s],
+    [[], /Usage: tg systemone.*clairic-flash/s],
+    [['--help'], /Usage: tg systemone.*pplx-decider-v1\.3/s],
     [['models'], /clef-flash \(questions\)[^\n]*Route requests[^\n]*\n\s*Reference price: USD 0\.038/],
     [['models'], /djev \(questions\)[^\n]*image[^\n]*\n\s*Reference price: USD 0\.035/],
     [['models'], /clairic-flash \(fields\)[^\n]*Extract typed fields[^\n]*\n\s*Reference price: unknown/],
     [['models'], /pplx-decider-v1\.3 \(questions\)[^\n]*Classify or filter[^\n]*\n\s*Reference price: unknown/],
     [['decide', '--help'], /answers and truncated/],
-    [['login', '-h'], /hidden terminal prompt/],
     [['help', 'models'], /List supported model IDs/],
   ]) {
     let stdout = '';
@@ -168,26 +167,6 @@ test('help and models describe the CLI without reading keys or contacting LunaRo
     assert.equal(code, 0);
     assert.match(stdout, expected);
     assert.equal(stderr, '');
-  }
-});
-
-test('sysone wires the shared credential store into the routed Claude and Codex launch commands', async () => {
-  for (const harness of ['claude', 'codex']) {
-    let started;
-    const child = new EventEmitter();
-    const code = await run([harness, 'on', '--', '--resume'], {
-      credentials: { load: async () => key },
-      errors: { write: () => assert.fail('Unexpected launch error') },
-      spawnProcess: (binary, args, options) => {
-        started = { binary, args, options };
-        queueMicrotask(() => child.emit('close', 0, null));
-        return child;
-      },
-    });
-    assert.equal(code, 0);
-    assert.equal(started.binary, harness);
-    assert.equal(started.options.env[harness === 'claude' ? 'ANTHROPIC_AUTH_TOKEN' : 'LUNAROUTE_API_KEY'], key);
-    assert.deepEqual(started.args.slice(-1), ['--resume']);
   }
 });
 
