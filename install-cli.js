@@ -8,13 +8,14 @@ const path = require('node:path');
 const home = os.homedir();
 const installDir = path.join(home, '.token-games', 'cli');
 const bin = path.join(installDir, 'bin');
-const marker = '# Token Games CLI';
+const marker = '# >>> Token Games CLI >>>';
+const endMarker = '# <<< Token Games CLI <<<';
 
 function addToProfile(profile, body) {
   const existing = fs.existsSync(profile) ? fs.readFileSync(profile, 'utf8') : '';
-  if (existing.split(/\r?\n/).includes(marker)) return;
+  if (existing.split(/\r?\n/).some(line => line === marker || line === '# Token Games CLI')) return;
   fs.mkdirSync(path.dirname(profile), { recursive: true });
-  fs.appendFileSync(profile, `\n${marker}\n${body}\n`);
+  fs.appendFileSync(profile, `\n${marker}\n${body}\n${endMarker}\n`);
 }
 
 function configureUnixPath() {
@@ -61,28 +62,29 @@ function configureWindowsPath() {
 
 function install() {
   fs.mkdirSync(bin, { recursive: true });
-  for (const file of ['sysone.js', 'lunaroute-login.js', 'lunaroute-route.js', 'decision-usage.js', 'systemone-models.json']) {
+  for (const file of ['tg.js', 'sysone.js', 'capture-cli.js', 'local-runtime.js', 'uninstall-cli.js',
+    'lunaroute-login.js', 'lunaroute-route.js', 'lunaroute-models.json', 'decision-usage.js', 'systemone-models.json']) {
     fs.copyFileSync(path.join(__dirname, file), path.join(installDir, file));
   }
 
   if (process.platform === 'win32') {
     const node = process.execPath.replaceAll('%', '%%');
-    const launcher = `@echo off\r\nsetlocal DisableDelayedExpansion\r\nif not exist "${node}" goto path_node\r\n"${node}" "%~dp0..\\sysone.js" %*\r\nexit /b %errorlevel%\r\n:path_node\r\nnode.exe "%~dp0..\\sysone.js" %*\r\nexit /b %errorlevel%\r\n`;
-    for (const command of ['sysone.cmd', 'tg.cmd']) {
+    for (const [command, entry] of [['tg.cmd', 'tg'], ['sysone.cmd', 'sysone']]) {
+      const launcher = `@echo off\r\nsetlocal DisableDelayedExpansion\r\nif not exist "${node}" goto path_node\r\n"${node}" "%~dp0..\\${entry}.js" %*\r\nexit /b %errorlevel%\r\n:path_node\r\nnode.exe "%~dp0..\\${entry}.js" %*\r\nexit /b %errorlevel%\r\n`;
       fs.writeFileSync(path.join(bin, command), launcher);
     }
     configureWindowsPath();
   } else {
     const node = `'${process.execPath.replaceAll("'", "'\\''")}'`;
-    const launcher = `#!/bin/sh\nnode=${node}\n[ -x "$node" ] || node=node\nexec "$node" "\${0%/*}/../sysone.js" "$@"\n`;
-    for (const command of ['sysone', 'tg']) {
+    for (const [command, entry] of [['tg', 'tg'], ['sysone', 'sysone']]) {
+      const launcher = `#!/bin/sh\nnode=${node}\n[ -x "$node" ] || node=node\nexec "$node" "\${0%/*}/../${entry}.js" "$@"\n`;
       const shim = path.join(bin, command);
       fs.writeFileSync(shim, launcher, { mode: 0o755 });
       fs.chmodSync(shim, 0o755);
     }
     configureUnixPath();
   }
-  console.log('Open a new terminal to use sysone. Run sysone login to configure LunaRoute.');
+  console.log('Open a new terminal to use tg. Run tg lunaroute login to save your LunaRoute key.');
 }
 
 try { install(); }

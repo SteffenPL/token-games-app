@@ -11,12 +11,12 @@ const CODEX_OVERRIDES = [
   'features.api_key_model_discovery=true',
 ];
 
-const routeHelp = `Usage: sysone <claude|codex> <on|off> [arguments...]
+const routeHelp = `Usage: tg lunaroute <claude|codex> <on|off> [arguments...]
 
 Launch Claude Code or Codex for one session. “on” routes that session through LunaRoute;
 “off” launches it with its normal configuration. Neither command edits your config files.
 
-Run sysone login once to save your Token Games LunaRoute key locally.`;
+Run tg lunaroute login once to save your Token Games LunaRoute key locally.`;
 
 function launch(binary, args, options, spawnProcess) {
   return new Promise((resolve, reject) => {
@@ -60,11 +60,11 @@ async function runRoute(argv, {
     try {
       key = await credentials.load();
     } catch {
-      errors.write('Could not read the local LunaRoute key. Run sysone login again.\n');
+      errors.write('Could not read the local LunaRoute key. Run tg lunaroute login again.\n');
       return 1;
     }
     if (!key) {
-      errors.write('Run sysone login to save your LunaRoute key before routing a session.\n');
+      errors.write('Run tg lunaroute login to save your LunaRoute key before routing a session.\n');
       return 1;
     }
 

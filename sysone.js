@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 const { randomUUID } = require('node:crypto');
 const { createCredentialStore, promptForKey } = require('./lunaroute-login');
-const { routeHelp, runRoute } = require('./lunaroute-route');
+const { runRoute } = require('./lunaroute-route');
 const models = require('./systemone-models.json');
 
 const ENDPOINT = 'https://gw.lunaroute.com/v1/systemone';
@@ -17,30 +17,26 @@ const pricedModelList = models.map((model) => {
     : `USD ${(inputNanodollars / 1000).toFixed(3)} per million input tokens`;
   return `${modelLine(model)}\n    Reference price: ${price}`;
 }).join('\n');
-const usage = 'Usage: sysone <command> [--help]';
+const usage = 'Usage: tg sysone <command> [--help]';
 const help = `${usage}
 
 Commands:
-  login    Save your LunaRoute API key locally.
+  login    Save your LunaRoute API key locally (compatibility alias; use tg lunaroute login).
   models   List supported models and their request shapes.
   decide   Send a native System One JSON request from stdin.
-  claude   Launch Claude Code with LunaRoute on or off for this session.
-  codex    Launch Codex with LunaRoute on or off for this session.
 
 Models:
 ${models.map(modelLine).join('\n')}`;
 const commandHelp = {
-  login: 'Usage: sysone login\n\nEnter your LunaRoute API key at the hidden terminal prompt.',
-  models: 'Usage: sysone models\n\nList supported model IDs, request shapes, descriptions, and reference prices.',
-  decide: `Usage: sysone decide < request.json
+  login: 'Usage: tg lunaroute login\n\nEnter your LunaRoute API key at the hidden terminal prompt.',
+  models: 'Usage: tg sysone models\n\nList supported model IDs, request shapes, descriptions, and reference prices.',
+  decide: `Usage: tg sysone decide < request.json
 
 Send a native JSON object with model, state, and the selected model's questions or fields.
 Decision models write the answers map as JSON. Extraction models write JSON with answers and truncated.
 Native image and document inputs can be included when the model supports them.
-Run sysone models for the list of model IDs and request shapes.
+Run tg sysone models for the list of model IDs and request shapes.
 API reference: https://docs.lunaroute.com/api/systemone/`,
-  claude: routeHelp,
-  codex: routeHelp,
 };
 
 class CommandError extends Error {}
@@ -56,7 +52,7 @@ function isObject(value) {
 }
 
 async function readRequest(input) {
-  if (input.isTTY) throw new CommandError('Pipe one JSON request to sysone decide on stdin.');
+  if (input.isTTY) throw new CommandError('Pipe one JSON request to tg sysone decide on stdin.');
   let size = 0;
   const chunks = [];
   let request;
@@ -170,17 +166,17 @@ async function run(argv, {
     }
     if (command === 'login') {
       if (!input.isTTY || !errors.isTTY) {
-        throw new CommandError('Run sysone login in a terminal to enter your LunaRoute API key.');
+        throw new CommandError('Run tg lunaroute login in a terminal to enter your LunaRoute API key.');
       }
       try {
         await credentials.save(await readKey(input, errors));
       } catch {
         throw new CommandError('Could not save the LunaRoute API key locally.');
       }
-      errors.write('LunaRoute API key saved locally.\n');
+      errors.write('LunaRoute key saved locally.\n');
       return 0;
     }
-    if (command !== 'decide') throw new CommandError(usage + '\nRun sysone --help for available commands.');
+    if (command !== 'decide') throw new CommandError(usage + '\nRun tg sysone --help for available commands.');
 
     const { request, model } = await readRequest(input);
     let key;
@@ -189,7 +185,7 @@ async function run(argv, {
     } catch {
       throw new CommandError('Could not read the local LunaRoute API key.');
     }
-    if (!key) throw new CommandError('Run sysone login to save your LunaRoute API key.');
+    if (!key) throw new CommandError('Run tg lunaroute login to save your LunaRoute API key.');
     const id = randomUUID();
     let result;
     let unknown;

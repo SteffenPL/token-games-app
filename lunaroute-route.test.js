@@ -81,5 +81,5 @@ test('on refuses a missing key without starting a harness', async () => {
   });
   assert.equal(code, 1);
   assert.deepEqual(calls, []);
-  assert.match(messages.join(''), /sysone login/);
+  assert.match(messages.join(''), /tg lunaroute login/);
 });

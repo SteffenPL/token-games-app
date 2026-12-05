@@ -94,7 +94,7 @@ function createCredentialStore({
 
 function promptForKey(input = process.stdin, output = process.stderr) {
   if (!input.isTTY || !output.isTTY) {
-    throw new Error('Run sysone login in a terminal to enter your LunaRoute API key.');
+    throw new Error('Run tg lunaroute login in a terminal to enter your LunaRoute API key.');
   }
   return new Promise((resolve, reject) => {
     const wasRaw = input.isRaw;

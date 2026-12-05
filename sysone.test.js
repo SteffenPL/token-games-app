@@ -147,8 +147,8 @@ test('decide rejects a request with the wrong schema for its model', async () =>
 
 test('help and models describe the CLI without reading keys or contacting LunaRoute', async () => {
   for (const [args, expected] of [
-    [[], /Usage: sysone.*clairic-flash/s],
-    [['--help'], /Usage: sysone.*pplx-decider-v1\.3/s],
+    [[], /Usage: tg sysone.*clairic-flash/s],
+    [['--help'], /Usage: tg sysone.*pplx-decider-v1\.3/s],
     [['models'], /clef-flash \(questions\)[^\n]*Route requests[^\n]*\n\s*Reference price: USD 0\.038/],
     [['models'], /djev \(questions\)[^\n]*image[^\n]*\n\s*Reference price: USD 0\.035/],
     [['models'], /clairic-flash \(fields\)[^\n]*Extract typed fields[^\n]*\n\s*Reference price: unknown/],

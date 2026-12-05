@@ -1,6 +1,7 @@
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
+const { registerLocalApp, unregisterLocalApp } = require('./local-runtime');
 const { createMeter, daemonConnection, listSessions, run, syncLocal } = require('./meter');
 const { createUploadHandler, readBody } = require('./upload');
 const { createRoundReview } = require('./round');
@@ -27,6 +28,7 @@ const uploads = createUploadHandler({ run: readAgentsView, hubOrigin, listSessio
 const rounds = createRoundReview({
   meter, submitRound: payload => uploads.submitRound(payload), accountEmail: () => uploads.accountEmail(),
 });
+let registeredPort;
 
 function json(response, code, value) {
   response.writeHead(code, { 'Content-Type': 'application/json' });
@@ -104,7 +106,15 @@ server.once('error', error => {
   server.listen(0, host);
 });
 server.once('listening', () => {
+  try {
+    registeredPort = server.address().port;
+    registerLocalApp(registeredPort);
+  } catch {
+    console.error('Could not register the local app endpoint for tg capture commands.');
+  }
   console.log('Token Games is running at http://' + host + ':' + server.address().port);
   setup.begin('start');
 });
+server.once('close', () => unregisterLocalApp(registeredPort));
+process.once('exit', () => unregisterLocalApp(registeredPort));
 server.listen(port, host);
