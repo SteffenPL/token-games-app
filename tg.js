@@ -2,6 +2,7 @@
 'use strict';
 
 const { createCredentialStore } = require('./lunaroute-login');
+const { runInvestment, usage: investmentHelp } = require('./investment-cli');
 const { runCapture } = require('./capture-cli');
 const { routeHelp, runRoute } = require('./lunaroute-route');
 const { run: runSystemOne } = require('./sysone');
@@ -12,6 +13,7 @@ const help = `Usage: tg <command> [options]
 
 Capture local usage:
   tg capture start|stop       Start or finish a Token Games capture.
+  tg investment               Review and confirm a capture for a completed final.
 
 Use LunaRoute:
   tg lunaroute login          Save the key from your Token Games LunaRoute page.
@@ -29,6 +31,7 @@ Remove Token Games commands:
 Use “tg help <command>” for details. The older sysone command remains available for compatibility.`;
 
 const helpByCommand = {
+  investment: investmentHelp,
   capture: 'Usage: tg capture <start|stop>\n\nStart or stop a laptop-wide usage capture in the running Token Games app.',
   lunaroute: `Usage: tg lunaroute <login|models|claude|codex> ...
 
@@ -70,6 +73,9 @@ async function run(argv, dependencies = {}) {
   if (argv.length === 2 && ['-h', '--help'].includes(subcommand) && helpByCommand[command]) {
     output.write(helpByCommand[command] + '\n');
     return 0;
+  }
+  if (command === 'investment' || (command === 'capture' && ['runs', 'review', 'submit'].includes(subcommand))) {
+    return runInvestment(argv.slice(1), dependencies);
   }
   if (command === 'capture') return runCapture(argv.slice(1), dependencies);
   if (command === 'sysone') return runSystemOne(argv.slice(1), dependencies);

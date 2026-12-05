@@ -8,7 +8,7 @@ function showPage() {
   // Fragments reach the same home document even on a launcher started before
   // the tabs existed. Continue accepting bookmarks to the original paths.
   const name = location.hash.slice(1);
-  const next = ['setup', 'agentsview', 'round', 'sessions'].includes(name) ? '/' + name
+  const next = ['setup', 'agentsview', 'round', 'sessions', 'investment'].includes(name) ? '/' + name
     : ['/setup', '/sessions'].includes(location.pathname) ? location.pathname : '/setup';
   if (next === pagePath) return;
   pagePath = next;
@@ -22,6 +22,7 @@ function showPage() {
     } else link.removeAttribute('aria-current');
   }
   for (const panel of document.querySelectorAll('[data-page]')) panel.hidden = panel.dataset.page !== next;
+  if (next === '/investment') refreshFinals();
   if (next === '/round' && !meterInitialized) {
     meterInitialized = true;
     initialize().finally(() => showSetup());
@@ -300,7 +301,73 @@ async function updateRoundExtras(ids) {
   }
 }
 
+let finalsRequest = 0;
+async function refreshFinals() {
+  const serial = ++finalsRequest;
+  const boxes = [el('foundry-tokens'), el('orchard-tokens')];
+  boxes.forEach(box => { box.value = ''; box.placeholder = 'Sign in to see your tokens'; });
+  el('investment-status').textContent = '';
+  try {
+    const account = await request('/api/uploads/status', false);
+    if (!account.email || serial !== finalsRequest) return;
+    const data = await request('/api/uploads/investment');
+    if (serial !== finalsRequest) return;
+    for (const link of document.querySelectorAll('[data-play]')) {
+      const url = new URL('/', data.base);
+      url.searchParams.set('play', link.dataset.play);
+      if (['1', '2'].includes(link.dataset.play)) url.searchParams.set('choose', '1');
+      link.href = url.href;
+    }
+    ['final-foundry', 'final-orchard'].forEach((scenario, index) => {
+      boxes[index].value = data.assignments.filter(g => g.scenario === scenario).map(g => g.token).join('\n');
+      boxes[index].placeholder = 'No tokens assigned';
+    });
+  } catch (error) {
+    if (serial === finalsRequest) el('investment-status').textContent = error.message;
+  }
+}
+window.addEventListener('focus', () => { if (pagePath === '/investment') refreshFinals(); });
+
+function discloseCapture() {
+  const bound = !!el('round-run').value;
+  const steps = bound && review.steps;
+  el('investment-disclosure').textContent = bound
+    ? 'The arena receives the chosen run, assignment, capture ID, ' +
+      (review.total.microdollars === null ? 'total USD' : '$' + (review.total.microdollars / 1e6).toFixed(9)) + ', coverage' +
+      (steps ? ' and ' + steps.length + ' cumulative UTC amounts.' : '.') +
+      ' Spend includes metered laptop-wide activity and selected earlier spend. Partial coverage includes only known costs. Transcripts stay local.'
+    : 'The hub receives the title, total USD and coverage.';
+  el('investment-series').hidden = !steps;
+  el('investment-series').querySelector('pre').textContent = steps ? steps.map(s => s.at + '  $' + s.amount_usd).join('\n') : '';
+}
+el('round-run').addEventListener('change', discloseCapture);
+
+async function loadRunChoices() {
+  const select = el('round-run');
+  select.replaceChildren(new Option('Hub round results only', ''));
+  select.disabled = !!review.title;
+  el('investment-runs-status').textContent = '';
+  if (review.assignment) {
+    select.add(new Option('Investment run ' + review.run + ' · assignment ' + review.assignment, review.run));
+    select.value = review.run;
+    select.selectedOptions[0].dataset.assignment = review.assignment;
+  } else if (roundEmail && !review.title) {
+    try {
+      const data = await request('/api/uploads/investment');
+      const available = data.runs.filter(r => !r.capture || r.capture === review.key);
+      for (const r of available) {
+        const option = new Option(r.final + ' · …' + r.token_hint + ' · ' + r.started_at + ' · ' + r.id, r.id);
+        option.dataset.assignment = r.assignment;
+        select.add(option);
+      }
+      el('investment-runs-status').textContent = data.notice || (available.length ? '' : 'No unclaimed completed investment runs for this account.');
+    } catch (error) { el('investment-runs-status').textContent = error.message; }
+  }
+  discloseCapture();
+}
+
 function renderRoundAccount() {
+  discloseCapture();
   const eligible = !review.email || review.email === roundEmail;
   el('round-account').textContent = !eligible ? 'This submission must be retried as ' + review.email + '.'
     : roundEmail ? 'Submitting as ' + roundEmail : 'Sign in to submit your total.';
@@ -322,6 +389,7 @@ async function openRoundReview() {
     el('capture-status').textContent = '';
     const account = await request('/api/uploads/status', false);
     roundEmail = account.email;
+    await loadRunChoices();
     window.dispatchEvent(new Event('workspace-account-change'));
     if (review.submitted) return;
     renderReview();
@@ -353,6 +421,7 @@ el('round-login').addEventListener('submit', async event => {
       email: el('round-email').value, password: el('round-password').value,
     });
     roundEmail = account.email;
+    await loadRunChoices();
     window.dispatchEvent(new Event('workspace-account-change'));
     renderReview();
   } catch (error) {
@@ -371,7 +440,8 @@ el('confirm-round').addEventListener('click', async () => {
   roundBusy = true;
   renderRoundAccount();
   try {
-    review = await request('/api/capture/submit', true, { key: review.key, title: title.value, email: roundEmail });
+    review = await request('/api/capture/submit', true, { key: review.key, title: title.value, email: roundEmail,
+      ...(el('round-run').value ? { run: el('round-run').value, assignment: el('round-run').selectedOptions[0].dataset.assignment } : {}) });
     el('round-review').close();
     el('capture-status').textContent = 'Round submitted to the hub.';
   } catch (error) {
@@ -379,6 +449,7 @@ el('confirm-round').addEventListener('click', async () => {
     try {
       review = await request('/api/capture/review', false) || review;
       roundEmail = (await request('/api/uploads/status', false)).email;
+      await loadRunChoices();
       if (review.title) {
         title.value = review.title;
         title.readOnly = true;

@@ -62,7 +62,7 @@ function configureWindowsPath() {
 
 function install() {
   fs.mkdirSync(bin, { recursive: true });
-  for (const file of ['tg.js', 'sysone.js', 'capture-cli.js', 'local-runtime.js', 'uninstall-cli.js',
+  for (const file of ['tg.js', 'sysone.js', 'capture-cli.js', 'investment-cli.js', 'local-runtime.js', 'uninstall-cli.js',
     'lunaroute-login.js', 'lunaroute-route.js', 'lunaroute-models.json', 'decision-usage.js', 'systemone-models.json']) {
     fs.copyFileSync(path.join(__dirname, file), path.join(installDir, file));
   }

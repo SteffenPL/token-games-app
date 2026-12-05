@@ -66,7 +66,7 @@ function decisionMultiplier() {
   return multiplier;
 }
 
-async function readDecisionUsage(start, end, directory, receipts) {
+async function readDecisionUsage(start, end, directory, receipts, amounts) {
   let files;
   try {
     files = await readdir(directory);
@@ -118,6 +118,10 @@ async function readDecisionUsage(start, end, directory, receipts) {
     }
     if (hasCost) {
       nanodollars = checkedAmount(nanodollars + receipt.nanodollars);
+      if (amounts && receipt.nanodollars) {
+        const at = new Date(completed).toISOString();
+        amounts.set(at, checkedAmount((amounts.get(at) || 0) + receipt.nanodollars));
+      }
       priced++;
     }
     if (!hasInput || !hasOutput || !hasCost) summary.unknownRequests++;
@@ -136,7 +140,7 @@ async function readDecisionUsage(start, end, directory, receipts) {
 function createDecisionUsageReader(directory = receiptDirectory()) {
   // Published receipts are immutable. Reuse their metadata across samples.
   const receipts = new Map();
-  return (start, end) => readDecisionUsage(start, end, directory, receipts);
+  return (start, end, amounts) => readDecisionUsage(start, end, directory, receipts, amounts);
 }
 
 module.exports = { writeReceipt, createDecisionUsageReader };
