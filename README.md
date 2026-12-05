@@ -42,10 +42,9 @@ Launch Claude Code or Codex for one session through LunaRoute, or with their nor
 tg lunaroute claude on
 tg lunaroute claude off
 tg lunaroute codex run
-tg lunaroute codex off
 ```
 
-Pass normal CLI arguments after `on`, `run` or `off`, such as `tg lunaroute codex run -- --resume`. The routed launch reads the key from Token Games’ private local store and passes it only to the child process. Claude Code receives LunaRoute’s Anthropic-compatible environment; Codex receives provider settings through its `-c` overrides. Neither launch edits Claude Code or Codex config files. `off` does not read the LunaRoute key. Exiting the app ends the routed session.
+Pass normal CLI arguments after `claude on|off` or `codex run`, such as `tg lunaroute codex run -- --resume`. Run `codex` directly for its normal settings. The routed launch reads the key from Token Games’ private local store and passes it only to the child process. Claude Code receives LunaRoute’s Anthropic-compatible environment; Codex receives provider settings through its `-c` overrides. Neither launch edits Claude Code or Codex config files. Claude `off` does not read the LunaRoute key. Exiting the app ends the routed session.
 
 Choose a model with Claude Code’s `--model` option or Codex’s `/model` picker. `tg lunaroute models` lists featured choices; check the [live LunaRoute catalog](https://docs.lunaroute.com/models/) for current availability and IDs.
 

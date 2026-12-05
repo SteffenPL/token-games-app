@@ -13,10 +13,11 @@ const CODEX_OVERRIDES = [
 ];
 
 const routeHelp = `Usage: tg lunaroute claude <on|off> [arguments...]
-       tg lunaroute codex <run|off> [arguments...]
+       tg lunaroute codex run [arguments...]
 
-Launch Claude Code or Codex for one session. “on” (or Codex “run”) routes that session through LunaRoute;
-“off” launches it with its normal configuration. Neither command edits your config files.
+“claude on” routes one Claude Code launch through LunaRoute; “claude off” launches it normally.
+“codex run” routes one Codex launch through LunaRoute. Run “codex” directly for normal settings.
+These commands do not edit your config files.
 
 Run tg lunaroute login once to save your Token Games LunaRoute key locally.`;
 
@@ -51,7 +52,9 @@ async function runRoute(argv, {
     errors.write(routeHelp + '\n');
     return 0;
   }
-  if (!['claude', 'codex'].includes(harness) || !['on', 'off'].includes(mode)) {
+  const validMode = harness === 'claude' ? ['on', 'off'].includes(mode)
+    : harness === 'codex' && requestedMode === 'run';
+  if (!validMode) {
     errors.write(routeHelp + '\n');
     return 1;
   }

@@ -11,8 +11,9 @@ test('tg help lists capture, LunaRoute, System One, and uninstall commands', asy
   assert.equal(code, 0);
   for (const item of [
     'tg capture start|stop', 'tg lunaroute login', 'tg lunaroute claude on|off',
-    'tg lunaroute codex run|off', 'tg systemone models', 'tg uninstall',
+    'tg lunaroute codex run', 'tg systemone models', 'tg uninstall',
   ]) assert.ok(stdout.includes(item), item);
+  assert.doesNotMatch(stdout, /codex run\|off/);
 });
 
 test('tg lunaroute models prints featured names, makers, and selectable IDs', async () => {
@@ -23,10 +24,10 @@ test('tg lunaroute models prints featured names, makers, and selectable IDs', as
     'Z.ai (Zhipu AI)', 'DeepSeek', 'Meta Superintelligence Labs']) assert.ok(stdout.includes(item), item);
 });
 
-test('tg lunaroute Claude and Codex commands use the shared key and the requested on or off mode', async () => {
+test('tg lunaroute routes Claude on/off and Codex run through the shared key', async () => {
   const calls = [];
   for (const harness of ['claude', 'codex']) {
-    for (const mode of harness === 'codex' ? ['run', 'off'] : ['on', 'off']) {
+    for (const mode of harness === 'codex' ? ['run'] : ['on', 'off']) {
       const child = new EventEmitter();
       const code = await run(['lunaroute', harness, mode, '--', '--version'], {
         credentials: { load: async () => 'lr_test_value' },
@@ -42,12 +43,22 @@ test('tg lunaroute Claude and Codex commands use the shared key and the requeste
   }
   assert.deepEqual(calls.map(({ binary, args }) => [binary, args.at(-1)]), [
     ['claude', '--version'], ['claude', '--version'],
-    ['codex', '--version'], ['codex', '--version'],
+    ['codex', '--version'],
   ]);
   assert.equal(calls[0].options.env.ANTHROPIC_AUTH_TOKEN, 'lr_test_value');
   assert.equal(calls[1].options.env.ANTHROPIC_AUTH_TOKEN, undefined);
   assert.equal(calls[2].options.env.LUNAROUTE_API_KEY, 'lr_test_value');
-  assert.equal(calls[3].options.env.LUNAROUTE_API_KEY, undefined);
+  assert.equal(calls[2].args.at(-1), '--version');
+});
+
+test('tg rejects the obsolete Codex off command', async () => {
+  let errors = '';
+  const code = await run(['lunaroute', 'codex', 'off'], {
+    errors: { write: text => { errors += text; } },
+    spawnProcess: () => assert.fail('Codex off must not launch a process'),
+  });
+  assert.equal(code, 1);
+  assert.match(errors, /tg lunaroute codex run/);
 });
 
 test('tg systemone dispatches requests to the System One CLI', async () => {

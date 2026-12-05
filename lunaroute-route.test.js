@@ -16,61 +16,74 @@ function fakeLauncher(status = 0) {
   return { calls, spawnProcess };
 }
 
-for (const harness of ['claude', 'codex']) {
-  test(`${harness} on routes one launch using the stored key without logging it`, async () => {
-    const key = 'lr_private_test_key';
-    const { calls, spawnProcess } = fakeLauncher(7);
-    const messages = [];
-    const code = await runRoute([harness, 'on', '--', '--resume'], {
-      credentials: { load: async () => key },
-      errors: { write: message => messages.push(message) },
-      spawnProcess,
-      env: { KEEP_ME: 'yes' },
-    });
-
-    assert.equal(code, 7);
-    assert.equal(calls.length, 1);
-    assert.equal(calls[0].binary, harness);
-    assert.deepEqual(calls[0].options.stdio, 'inherit');
-    assert.equal(calls[0].options.env.KEEP_ME, 'yes');
-    assert.equal(calls[0].options.env.LUNAROUTE_API_KEY, harness === 'codex' ? key : undefined);
-    assert.equal(calls[0].options.env.ANTHROPIC_AUTH_TOKEN, harness === 'claude' ? key : undefined);
-    assert.equal(messages.join(''), '');
-    assert.equal(messages.join('').includes(key), false);
-
-    if (harness === 'claude') {
-      assert.deepEqual(calls[0].args, ['--resume']);
-      assert.equal(calls[0].options.env.ANTHROPIC_BASE_URL, 'https://gw.lunaroute.com');
-      assert.equal(calls[0].options.env.CLAUDE_CODE_GATEWAY_HINT_HEADERS, '1');
-    } else {
-      assert.deepEqual(calls[0].args.slice(-1), ['--resume']);
-      assert.deepEqual(calls[0].args.slice(0, 2), ['-c', 'model_provider="lunaroute"']);
-      assert.ok(calls[0].args.includes('model_providers.lunaroute.name="LunaRoute"'));
-      assert.ok(calls[0].args.includes('-c'));
-      assert.ok(calls[0].args.includes('model_providers.lunaroute.wire_api="responses"'));
-      assert.ok(calls[0].args.includes('features.api_key_model_discovery=true'));
-    }
+test('Claude on routes one launch using the stored key without logging it', async () => {
+  const key = 'lr_private_test_key';
+  const { calls, spawnProcess } = fakeLauncher(7);
+  const messages = [];
+  const code = await runRoute(['claude', 'on', '--', '--model', 'glm-5.3-flash'], {
+    credentials: { load: async () => key },
+    errors: { write: message => messages.push(message) },
+    spawnProcess,
+    env: { KEEP_ME: 'yes' },
   });
+  assert.equal(code, 7);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].binary, 'claude');
+  assert.deepEqual(calls[0].args, ['--model', 'glm-5.3-flash']);
+  assert.deepEqual(calls[0].options.stdio, 'inherit');
+  assert.equal(calls[0].options.env.KEEP_ME, 'yes');
+  assert.equal(calls[0].options.env.ANTHROPIC_AUTH_TOKEN, key);
+  assert.equal(calls[0].options.env.ANTHROPIC_BASE_URL, 'https://gw.lunaroute.com');
+  assert.equal(calls[0].options.env.CLAUDE_CODE_GATEWAY_HINT_HEADERS, '1');
+  assert.equal(messages.join(''), '');
+  assert.doesNotMatch(messages.join(''), /lr_private_test_key/);
+});
 
-  test(`${harness} off launches normally without loading or forwarding the LunaRoute key`, async () => {
-    const { calls, spawnProcess } = fakeLauncher();
-    const messages = [];
-    const code = await runRoute([harness, 'off', '--', '--resume'], {
-      credentials: { load: async () => assert.fail('off must not read credentials') },
-      errors: { write: message => messages.push(message) },
-      spawnProcess,
-      env: { ANTHROPIC_BASE_URL: 'https://existing.invalid', LUNAROUTE_API_KEY: 'existing-env' },
-    });
-
-    assert.equal(code, 0);
-    assert.equal(calls.length, 1);
-    assert.equal(calls[0].binary, harness);
-    assert.deepEqual(calls[0].args, ['--resume']);
-    assert.equal(calls[0].options.env.ANTHROPIC_BASE_URL, 'https://existing.invalid');
-    assert.equal(calls[0].options.env.LUNAROUTE_API_KEY, 'existing-env');
-    assert.deepEqual(messages, []);
+test('Claude off launches normally without loading or forwarding the LunaRoute key', async () => {
+  const { calls, spawnProcess } = fakeLauncher();
+  const messages = [];
+  const code = await runRoute(['claude', 'off', '--', '--resume'], {
+    credentials: { load: async () => assert.fail('off must not read credentials') },
+    errors: { write: message => messages.push(message) },
+    spawnProcess,
+    env: { ANTHROPIC_BASE_URL: 'https://existing.invalid', LUNAROUTE_API_KEY: 'existing-env' },
   });
-}
+  assert.equal(code, 0);
+  assert.equal(calls[0].binary, 'claude');
+  assert.deepEqual(calls[0].args, ['--resume']);
+  assert.equal(calls[0].options.env.ANTHROPIC_BASE_URL, 'https://existing.invalid');
+  assert.equal(calls[0].options.env.LUNAROUTE_API_KEY, 'existing-env');
+  assert.deepEqual(messages, []);
+});
+
+test('Codex run routes one launch using the stored key and provider overrides', async () => {
+  const key = 'lr_private_test_key';
+  const { calls, spawnProcess } = fakeLauncher();
+  const messages = [];
+  const code = await runRoute(['codex', 'run', '--', 'exec', '--resume'], {
+    credentials: { load: async () => key }, errors: { write: message => messages.push(message) },
+    spawnProcess,
+  });
+  assert.equal(code, 0);
+  assert.equal(calls[0].binary, 'codex');
+  assert.equal(calls[0].options.env.LUNAROUTE_API_KEY, key);
+  assert.ok(calls[0].args.includes('model_providers.lunaroute.name="LunaRoute"'));
+  assert.deepEqual(calls[0].args.slice(-2), ['exec', '--resume']);
+  assert.deepEqual(messages, []);
+});
+
+test('Codex on and off modes are rejected; run is the one-session option', async () => {
+  for (const mode of ['on', 'off']) {
+    const { spawnProcess } = fakeLauncher();
+    let message = '';
+    const code = await runRoute(['codex', mode], {
+      credentials: { load: async () => assert.fail(`${mode} is not a Codex mode`) },
+      errors: { write: value => { message += value; } }, spawnProcess,
+    });
+    assert.equal(code, 1);
+    assert.match(message, /tg lunaroute codex run/);
+  }
+});
 
 test('on refuses a missing key without starting a harness', async () => {
   const { calls, spawnProcess } = fakeLauncher();

@@ -28,6 +28,47 @@ test('round estimates use aggregate cost once, preserve known zero, and surface 
   assert.equal(roundCost(fixture(0, [])).microdollars, null);
 });
 
+test('a capture includes LunaRoute Claude Code and Codex model usage from AgentsView', async () => {
+  const start = new Date('2026-01-01T00:00:00.100Z');
+  let time = new Date(start);
+  const sessions = [
+    { id: 'claude-lunaroute', agent: 'claude', model: 'glm-5.3-flash', cost: 1234 },
+    { id: 'codex-lunaroute', agent: 'codex', model: 'glm-5.3', cost: 2345 },
+  ];
+  const observed = [];
+  const total = sessions.reduce((sum, session) => sum + session.cost, 0);
+  const read = async args => {
+    if (args[0] === 'report') return {
+      totals: { sessions: sessions.length, cost: price(total) },
+      pricing: { models: { lunaroute: { resolutions: [
+        { matched_pattern: 'glm-5.3-flash', cost_source: 'reported' },
+        { matched_pattern: 'glm-5.3', cost_source: 'reported' },
+      ] } } },
+      by_session: sessions.map(({ id, agent, cost }) => ({ session_id: id, agent, cost: price(cost) })),
+    };
+    if (args[0] === 'session' && args[1] === 'usage-batch') {
+      const ids = args.slice(args.indexOf('--json') + 1);
+      observed.push(...ids);
+      return { results: sessions.filter(session => ids.includes(session.id)).map(session => ({
+        requested_id: session.id, exit_code: 0, usage: {
+          session_id: session.id, agent: session.agent, has_cost: true, cost: price(session.cost),
+          breakdown: [{ timestamp: '2026-01-01T00:00:01.000Z', source: 'model', model: session.model,
+            provider: 'LunaRoute', has_cost: true, cost: price(session.cost) }],
+        },
+      })) };
+    }
+    assert.fail(`Unexpected AgentsView request: ${args.join(' ')}`);
+  };
+  const meter = createMeter(read, () => time, async () => {}, async () => null);
+  meter.start();
+  time = new Date('2026-01-01T00:00:02.000Z');
+  meter.stop();
+  const capture = await meter.sample();
+  assert.deepEqual(observed.sort(), ['claude-lunaroute', 'codex-lunaroute']);
+  assert.equal(capture.result.microdollars, total);
+  assert.equal(capture.result.status, 'available');
+});
+
 test('discovery repeats local machine, worker, and background filters on every page', async () => {
   const calls = [];
   const rows = await listSessions(async args => {
