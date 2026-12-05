@@ -12,15 +12,22 @@ select {display:block;max-width:100%;padding:.45rem;background:#fffdf7;border:1p
 pre {padding:1rem;background:#fffdf7;overflow:auto;max-height:28rem;white-space:pre-wrap;overflow-wrap:anywhere}
 .session-actions {display:flex;align-items:end;flex-wrap:wrap;gap:.75rem}
 .session-table {overflow:auto;margin:1rem 0}
+.session-table {max-height:70vh;overscroll-behavior:contain}
 .session-table table {border-collapse:collapse;width:100%}
 .session-table th,.session-table td {border-bottom:1px solid #cbc7bd;padding:.65rem;text-align:left;vertical-align:top}
 .session-table th[scope=col] {background:#ebe7db}
+.session-table .project-card-heading th {padding:1rem .65rem .35rem;border-top:1px solid #b7c0b2;background:#f0f1e8}
+.project-card-title {display:flex;align-items:center;justify-content:space-between;gap:1rem;overflow-wrap:anywhere}
+.project-card-title strong {font-weight:650}
+.project-add {min-width:44px;min-height:44px;font-size:1.3rem;line-height:1}
+.quick-repo-share {display:inline-flex;align-items:center;gap:.4rem}
+.quick-repo-share input {display:inline;width:auto;margin:0}
 .session-table th[scope=row] {font-weight:400;min-width:12rem;overflow-wrap:anywhere}
 .session-table input {margin:.2rem}
 .session-folder {display:block;font-size:.85rem;overflow-wrap:anywhere;max-width:22rem}
 #status {position:sticky;bottom:0;background:#f5f2ea;color:#263f27}
 @media(max-width:40rem) {.project-field > div {align-items:stretch;flex-direction:column}}
-#records {overflow-wrap:anywhere}
+#records {overflow-wrap:anywhere;max-height:70vh;overflow:auto;overscroll-behavior:contain;padding:0 .25rem}
 .preview-session,.preview-artifact {border-top:1px solid #cbc7bd;margin-top:1.5rem;padding-top:1rem}
 .preview-artifact h4,.preview-session h3 {margin-top:0}
 .preview-fields {display:grid;grid-template-columns:fit-content(40%) minmax(0,1fr);gap:.25rem .8rem;margin:.65rem 0}
@@ -28,6 +35,6 @@ pre {padding:1rem;background:#fffdf7;overflow:auto;max-height:28rem;white-space:
 .preview-fields dd {margin:0;white-space:pre-wrap}
 .preview-entry {border:1px solid #cbc7bd;background:#fffdf7;margin:.75rem 0;padding:.8rem 1rem}
 .preview-entry h5 {font-size:1rem;margin:0;white-space:pre-wrap}
-.preview-entry pre {padding:0;margin:.6rem 0 0;max-height:none;overflow:visible;tab-size:4}
+.preview-entry pre {padding:0;margin:.6rem 0 0;max-height:12rem;overflow:auto;tab-size:4}
 #records > button {display:block;margin:1rem 0}
 #review {overflow-anchor:none}

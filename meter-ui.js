@@ -63,11 +63,26 @@ async function request(path, post = true, body = {}) {
 
 const sessionValues = new Map();
 const costCells = new Map();
+let sessionRows = [];
+let sessionOffset = 0;
+let sessionObserver;
+
+function renderSessionBatch() {
+  const body = el('sessions').querySelector('tbody');
+  const sentinel = body.querySelector('[data-session-more]');
+  const fragment = document.createDocumentFragment();
+  sessionRows.slice(sessionOffset, sessionOffset + 50).forEach(row => fragment.append(row));
+  body.insertBefore(fragment, sentinel || null);
+  sessionOffset += Math.min(50, sessionRows.length - sessionOffset);
+  if (sessionOffset >= sessionRows.length) { sentinel?.remove(); sessionObserver?.disconnect(); }
+}
 
 function sessionUpdate(event) {
   if (event.type === 'error') throw new Error(event.error);
   if (event.type === 'sessions') {
-    const fragment = document.createDocumentFragment();
+    sessionObserver?.disconnect();
+    sessionRows = [];
+    sessionOffset = 0;
     costCells.clear();
     for (const session of event.rows) {
       const row = document.createElement('tr');
@@ -78,12 +93,29 @@ function sessionUpdate(event) {
       const cost = row.insertCell();
       cost.append(sessionValues.has(session.id) ? money(sessionValues.get(session.id)) : 'Reading…');
       costCells.set(session.id, cost);
-      fragment.append(row);
+      sessionRows.push(row);
     }
     for (const key of sessionValues.keys()) {
       if (!costCells.has(key)) sessionValues.delete(key);
     }
-    el('sessions').querySelector('tbody').replaceChildren(fragment);
+    const body = el('sessions').querySelector('tbody');
+    body.replaceChildren();
+    if (sessionRows.length > 50) {
+      const sentinel = document.createElement('tr');
+      sentinel.dataset.sessionMore = '';
+      const cell = sentinel.insertCell(); cell.colSpan = 4;
+      const button = document.createElement('button'); button.type = 'button'; button.className = 'secondary';
+      button.textContent = 'Load more sessions'; button.onclick = renderSessionBatch;
+      cell.append(button); body.append(sentinel);
+      const root = el('session-table-scroll');
+      if ('IntersectionObserver' in window) {
+        sessionObserver = new IntersectionObserver(entries => {
+          if (entries.some(entry => entry.isIntersecting)) renderSessionBatch();
+        }, {root, rootMargin:'160px'});
+        sessionObserver.observe(sentinel);
+      }
+    }
+    renderSessionBatch();
     el('sessions').hidden = !event.rows.length;
     el('session-status').textContent = 'Refreshing ' + event.rows.length + ' sessions…';
   } else if (event.type === 'costs') {

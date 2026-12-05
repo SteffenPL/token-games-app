@@ -50,6 +50,9 @@ test('preview freezes exact selected records, supports retry, and never sends lo
       res.end(JSON.stringify({email:body.email,token:'fake-fixture'}));
     } else if (req.url === '/api/local/logout') {
       assert.equal(req.headers.authorization, 'Bearer fake-fixture'); res.writeHead(204).end();
+    } else if (req.url === '/api/uploads/existing') {
+      assert.equal(req.headers.authorization, 'Bearer fake-fixture');
+      res.end(JSON.stringify({unchanged:[], changed:body.sessions.map(row => row.session_id)}));
     } else {
       assert.equal(req.url,'/api/uploads');
       assert.equal(req.headers.authorization, 'Bearer fake-fixture');
@@ -88,9 +91,15 @@ test('preview freezes exact selected records, supports retry, and never sends lo
   rows.set('two','unreviewed changes');
   assert.equal((await post('confirm',{key:'other'})).status,409);
   const partial = await post('confirm',{key:preview.key});
+  assert.equal(partial.status,200);
   assert.equal(partial.body.uploaded,1);
+  assert.equal(partial.body.done,false);
+  const interrupted = await post('confirm',{key:preview.key});
+  assert.equal(interrupted.status,502);
+  assert.equal(interrupted.body.uploaded,1);
   const retry = await post('confirm',{key:preview.key});
   assert.equal(retry.body.uploaded,2);
+  assert.equal(retry.body.done,true);
   assert.deepEqual(stored,preview.records);
   assert.doesNotMatch(JSON.stringify(stored),/unreviewed|unselected|sensitive-example|excluded internal field|fake-fixture/);
   assert.equal((await post('confirm',{key:preview.key})).status,409);
@@ -141,48 +150,79 @@ test('project choices expose Git history for any checkout with a committed revis
   assert.deepEqual(rows.map(row => row.hasHistory), [true, false]);
 });
 
-test('scanner bypass is bound to one frozen preview and demands explicit confirmation', async t => {
+test('project choices prefer a normalized GitHub repository identity when one is configured', async t => {
+  const root = await temporaryExclusions(t);
+  const checkout = path.join(root, 'checkout');
+  await fs.mkdir(checkout);
+  execFileSync('git', ['-C', checkout, 'init', '--quiet']);
+  execFileSync('git', ['-C', checkout, 'remote', 'add', 'origin', 'https://github.com/Example/Workshop.git']);
+  const [row] = await groupSessions([{folder:checkout}]);
+  assert.equal(row.githubRepo, 'example/workshop');
+  assert.equal(row.projectRoot, await fs.realpath(checkout));
+});
+
+test('sessions with scan errors are skipped while redacted sessions upload without a separate bypass step', async t => {
   const sent = [];
   const hubOrigin = await serve(t, async (req,res) => {
     if (req.url === '/api/local/login') return res.end('{"email":"a@example.test","token":"fixture"}');
     let raw = '';
     for await (const chunk of req) raw += chunk;
-    sent.push(JSON.parse(raw));
+    const body = JSON.parse(raw);
+    if (req.url === '/api/uploads/existing')
+      return res.end(JSON.stringify({unchanged:[], changed:body.sessions.map(row => row.session_id)}));
+    sent.push(body);
     res.end('{"id":1}');
   });
   const {run,rows} = archive();
-  const blob = Buffer.alloc(4096, 0xff).toString('base64url');
-  rows.set('one', `password=private-basic-value blob=${blob}`);
-  let scanCalls = 0;
+  rows.set('one', 'first message with password=private-basic-value');
+  rows.set('two', 'second message with password=second-private-value');
   const local = await serve(t, createUploadHandler({
-    exclusionDir:await temporaryExclusions(t), hubOrigin, run, scan:async () => { scanCalls++; throw new Error('Missing scanner'); }
+    exclusionDir:await temporaryExclusions(t), hubOrigin, run,
+    scan:async text => text.includes('first message') ? Promise.reject(new Error('Scanner failed for this record')) :
+      {version:'1.10.1',findings:[]}
   }));
   const post = async (action,body) => {
     const response = await fetch(local + '/api/uploads/' + action, {method:'POST',body:JSON.stringify(body)});
     return {status:response.status,...await response.json()};
   };
   await post('login',{email:'a@example.test',password:'test'});
-  const blocked = await post('prepare',{ids:['one']});
-  assert.equal(blocked.scanRequired,true);
-  assert.equal((await post('confirm',{key:blocked.key,confirmUnscanned:true})).status,409);
-  const first = await post('bypass',{key:blocked.key});
-  assert.deepEqual(first.records[0].record.scan,{status:'bypassed'});
-  assert.equal((await post('confirm',{key:first.key})).status,409);
-  assert.deepEqual(sent,[]);
-  const second = await post('prepare',{ids:['one','two']});
-  assert.equal((await post('bypass',{key:blocked.key})).status,409);
-  assert.equal((await post('confirm',{key:first.key,confirmUnscanned:true})).status,409);
-  const reviewed = await post('bypass',{key:second.key});
-  rows.set('one','unreviewed changes');
-  await post('confirm',{key:reviewed.key,confirmUnscanned:true});
-  assert.equal(sent.length,2);
-  assert.deepEqual(sent,reviewed.records);
-  assert.equal(sent[0].record.messages[0].content,'password=[redacted] blob=[large Base64 omitted]');
-  const beforeBypass = scanCalls;
-  const intentional = await post('prepare',{ids:['one'],bypassScan:true});
-  assert.equal(scanCalls,beforeBypass);
-  assert.equal(intentional.records[0].record.scan.status,'bypassed');
-  assert.equal((await post('confirm',{key:intentional.key})).status,409);
+  const review = await post('prepare',{ids:['one','two']});
+  assert.equal(review.records.length,1);
+  assert.equal(review.records[0].title,'two');
+  assert.equal(review.skipped,1);
+  assert.deepEqual(review.blocked,[]);
+  const result = await post('confirm',{key:review.key});
+  assert.equal(result.status,200);
+  assert.equal(result.uploaded,1);
+  assert.deepEqual(sent[0],review.records[0]);
+  assert.equal(sent[0].record.messages[0].content,'second message with password=[redacted]');
+});
+
+test('upload stops after one retry and reports the number of remaining failed uploads', async t => {
+  let attempts = 0;
+  const hubOrigin = await serve(t, async (req,res) => {
+    if (req.url === '/api/local/login') return res.end('{"email":"a@example.test","token":"fixture"}');
+    if (req.url === '/api/uploads/existing') return res.end('{"unchanged":[],"changed":["id"]}');
+    attempts++;
+    res.writeHead(503).end();
+  });
+  const {run} = archive();
+  const local = await serve(t, createUploadHandler({hubOrigin, run, exclusionDir:await temporaryExclusions(t),
+    scan:async () => ({version:'1.10.1', findings:[]})}));
+  const post = async (action, body) => {
+    const response = await fetch(local + '/api/uploads/' + action, {method:'POST',body:JSON.stringify(body)});
+    return {status:response.status, ...await response.json()};
+  };
+  await post('login',{email:'a@example.test',password:'test'});
+  const review = await post('prepare',{ids:['one']});
+  const first = await post('confirm',{key:review.key});
+  assert.equal(first.status,502);
+  const retry = await post('confirm',{key:review.key});
+  assert.equal(retry.status,502);
+  assert.match(retry.error,/1 upload\(s\) failed/);
+  assert.equal(retry.retry_exhausted,true);
+  assert.equal((await post('confirm',{key:review.key})).status,409);
+  assert.equal(attempts,2);
 });
 
 test('Betterleaks findings are masked before the projection and serialized record are verified', async () => {
@@ -278,6 +318,7 @@ test('the upload route redirects before sign-in and stale tabs cannot act under 
       uploads++;
       return res.writeHead(401).end();
     }
+    if (req.url === '/api/uploads/existing') return res.end('{"unchanged":[],"changed":["one"]}');
     res.writeHead(404).end();
   });
   const {run} = archive();

@@ -11,7 +11,7 @@ button:disabled {opacity:.55;cursor:wait}
 .round {background:#e8ece0;border-left:4px solid #374f35;padding:1rem 1.4rem;margin:1rem 0}
 .round #capture-total {font:400 clamp(2rem,5vw,3rem)/1.25 Optima,Georgia,serif}
 .status {color:#57584e;font-size:.95rem}
-.table-scroll {overflow:auto}
+.table-scroll {max-height:70vh;overflow:auto;overscroll-behavior:contain}
 table {border-collapse:collapse;width:100%;text-align:left}
 td,th {padding:.7rem .6rem;border-top:1px solid #cbc7bd;vertical-align:top}
 td:first-child {overflow-wrap:anywhere;min-width:10rem}
@@ -79,7 +79,7 @@ dialog h2 { margin-top:0 }
 <div id="session-dates"></div>
 <p>Lifetime USD estimates, with worker sessions listed separately.</p>
 <p class="status" id="session-status" role="status"></p>
-<div class="table-scroll"><table hidden id="sessions"><thead><tr><th>Session</th><th>Agent</th><th class="project">Project</th><th>Estimated USD</th></tr></thead>
+<div id="session-table-scroll" class="table-scroll" role="region" aria-label="Session costs" tabindex="0"><table hidden id="sessions"><thead><tr><th>Session</th><th>Agent</th><th class="project">Project</th><th>Estimated USD</th></tr></thead>
 <tbody></tbody></table></div></section>
 </main>
 <dialog id="round-review" aria-labelledby="round-review-title">

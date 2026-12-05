@@ -17,9 +17,11 @@
 <div class="session-actions">
 <button type="button" id="refresh">Refresh sessions</button>
 <button type="button" id="select-all" disabled>Select all</button>
+<button type="button" class="secondary" id="select-none" disabled>Select none</button>
+<label class="quick-repo-share"><input type="checkbox" id="share-all-repos"> Share all Git repositories</label>
 </div>
-<p>Select all applies to this date range. File snapshots and current-branch Git history are optional.</p>
-<div class="session-table" role="region" aria-label="Session selection" tabindex="0">
+<p>Select all and Select none apply to this date range. Repository sharing is a separate opt-in: it includes every branch, tag, and committed file, including binary files. Ignore rules do not narrow the Git history share.</p>
+<div id="session-list" class="session-table" role="region" aria-label="Session selection" tabindex="0">
 <table aria-label="Sessions to review">
 <thead><tr><th scope="col">Session</th><th scope="col">Upload</th><th scope="col">Never upload</th><th scope="col">Snapshot folder</th><th scope="col">Upload snapshot</th><th scope="col">Upload Git repo with history</th></tr></thead>
 <tbody id="session-rows"></tbody>
@@ -33,6 +35,9 @@
 <button id="install-scanner">Install and scan</button> <button id="rescan">Retry scan</button>
 <button id="bypass">Review with basic masking only</button></div>
 <p id="scan-status"></p>
+<div id="scan-summary" aria-live="polite"></div>
+<section aria-label="Repository shares"><h3>Git repository history</h3><div id="repository-review"></div></section>
 <label id="unscanned" hidden><input type="checkbox" id="confirm-unscanned"> I reviewed this selection and agree to upload it without a Betterleaks scan.</label>
-<div id="records"></div><button id="confirm">Upload reviewed sessions</button> <button class="secondary" id="discard">Discard preview</button></section>
+<div id="records"></div><progress id="upload-progress" aria-label="Upload progress" hidden></progress>
+<button id="confirm">Upload reviewed sessions</button> <button class="secondary" id="discard">Discard preview</button></section>
 <p id="status" role="status" aria-live="polite"></p></main></body></html>

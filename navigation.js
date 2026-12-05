@@ -11,7 +11,17 @@
   }
   function locationChanged() {
     signIn.href = '/login?' + new URLSearchParams({next: returnPath()});
-    if (location.pathname === '/uploads') one('.subnav [href="/#sessions"]').setAttribute('aria-current', 'page');
+    const localHash = location.pathname === '/' ? location.hash : '';
+    const current = location.pathname === '/uploads' ? '/sessions' : location.pathname.startsWith('/uploads/') ? '/uploads' :
+      location.pathname === '/' ? ({'#setup':'/setup','#agentsview':'/agentsview','#round':'/capture',
+        '#sessions':'/sessions','#investment':'/investment'}[localHash] || '/setup') : location.pathname;
+    for (const link of document.querySelectorAll('.subnav a')) {
+      if (link.getAttribute('href') === current || link.getAttribute('href') === '/#' +
+          ({'/setup':'setup','/agentsview':'agentsview','/capture':'round','/sessions':'sessions','/investment':'investment'}[current] || '')) {
+        link.setAttribute('aria-current', 'page');
+        link.closest('.nav-group')?.setAttribute('open', '');
+      } else link.removeAttribute('aria-current');
+    }
   }
   async function refresh() {
     const current = ++requestNumber;

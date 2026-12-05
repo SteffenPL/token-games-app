@@ -25,7 +25,7 @@ const SessionDates = {
     function localDay(date) {
       return [date.getFullYear(), String(date.getMonth()+1).padStart(2,'0'), String(date.getDate()).padStart(2,'0')].join('-');
     }
-    function todayWindow(startTime = '10:00', endTime = '17:00') {
+    function todayWindow(startTime = '10:00', endTime = '18:00') {
       const today = localDay(new Date());
       from.value = today + 'T' + startTime;
       to.value = today + 'T' + endTime;

@@ -18,6 +18,14 @@ body {background:var(--paper);color:var(--ink);max-width:72rem;margin:0 auto;pad
 .bridge {gap:.5rem;color:var(--forest)}
 .bridge::after {content:"↗";font-size:1.1em}
 .subnav {display:flex;align-items:center;gap:0 1.3rem;flex-wrap:wrap;border-bottom:1px solid var(--rule)}
+.nav-group {position:relative;margin:0;border:0;padding:0}
+.nav-group summary {display:flex;align-items:center;min-height:44px;padding:0 .25rem;cursor:pointer;color:var(--muted);font-size:.92rem;font-weight:550;list-style:none}
+.nav-group summary::-webkit-details-marker {display:none}
+.nav-group summary::after {content:"⌄";margin-left:.35rem;color:var(--forest)}
+.nav-group[open] summary {color:var(--ink)}
+.nav-group-links {position:absolute;z-index:5;top:100%;left:0;display:grid;min-width:13rem;padding:.4rem;background:var(--paper);border:1px solid var(--rule);box-shadow:0 8px 24px #202e2518}
+.nav-group-links a {padding:0 .65rem}
+.nav-group-links a[aria-current=page] {border-color:var(--forest);color:var(--ink)}
 .subnav a {color:var(--muted);font-size:.92rem;border-bottom:2px solid transparent}
 .subnav [aria-current=page] {border-color:var(--forest);color:var(--ink)}
 .subnav form {margin:0 0 0 auto}.subnav button {font-size:.9rem;background:transparent;color:var(--muted)}
@@ -35,6 +43,7 @@ main p {max-width:74ch}button,.button {border-radius:.35rem}button {min-height:4
 button.secondary:hover {background:#e2e9de}
 .skip {position:absolute;top:-100px}.skip:focus {top:.3rem;background:white;padding:.7rem;z-index:2}
 @media(max-width:40rem){.hub-links{grid-template-columns:1fr;gap:0}.subnav{gap:0 .8rem}.subnav form{margin-left:0}.mast{align-items:center}.brand{flex-wrap:wrap}.bridge{font-size:.92rem}}
+@media(max-width:40rem){.nav-group[open] .nav-group-links{position:static;box-shadow:none;min-width:0}.subnav{align-items:flex-start}.nav-group{flex:1 1 30%}}
 
 /* Green through one cent, blue at one dollar, red from twenty dollars. */
 .usd {

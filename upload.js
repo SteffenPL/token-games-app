@@ -7,6 +7,7 @@ const git = promisify(execFile);
 const { randomUUID, createHash } = require('node:crypto');
 const {collectArtifact} = require('./upload-artifacts');
 const {installScanner, maskAndScan, release, version, canInstall} = require('./upload-scan');
+const {collectRepository} = require('./upload-repository');
 
 const maxRecord = 16 * 1024 * 1024;
 class UploadError extends Error {
@@ -18,12 +19,12 @@ function send(res, status, value) {
   res.end(JSON.stringify(value));
 }
 
-async function readBody(req) {
+async function readBody(req, limit = 128 * 1024) {
   const chunks = [];
   let size = 0;
   for await (const chunk of req) {
     size += chunk.length;
-    if (size > 128 * 1024) throw new UploadError('Selection exceeds the request limit.', 413);
+    if (size > limit) throw new UploadError('Selection exceeds the request limit.', 413);
     chunks.push(chunk);
   }
   try {
@@ -136,7 +137,12 @@ async function checkoutInfo(folder) {
     const root = await read('rev-parse', '--show-toplevel');
     if (path.isAbsolute(root)) {
       const head = await read('rev-parse', '--verify', 'HEAD^{commit}').catch(() => '');
-      return {root, hasHistory:!!head};
+      const remote = await read('remote', 'get-url', 'origin').catch(() => '');
+      const match = remote.match(/(?:github\.com[:/])([^/]+\/[^/]+?)(?:\.git)?$/i);
+      const githubRepo = match ? match[1].toLowerCase() : '';
+      const identity = githubRepo ? 'github:' + githubRepo : 'local:' + root;
+      return {root, hasHistory:!!head, githubRepo, repositoryId:createHash('sha256').update(identity).digest('hex'),
+        repositoryName:githubRepo.split('/').at(-1) || path.basename(root), repositoryIdentity:githubRepo};
     }
   } catch {}
   return {root:folder, hasHistory:false};
@@ -152,7 +158,9 @@ async function groupSessions(sessions, resolveCheckout = checkoutInfo) {
     if (folder && !roots.has(folder)) roots.set(folder, await resolveCheckout(folder));
     const checkout = roots.get(folder);
     const workingDirectory = path.isAbsolute(session.folder || '') ? session.folder : '';
-    rows.push({...session, workingDirectory, projectRoot:checkout?.root || '', hasHistory:checkout?.hasHistory || false});
+    rows.push({...session, workingDirectory, projectRoot:checkout?.root || '', hasHistory:checkout?.hasHistory || false,
+      githubRepo:checkout?.githubRepo || '', repositoryId:checkout?.repositoryId || '',
+      repositoryName:checkout?.repositoryName || '', repositoryIdentity:checkout?.repositoryIdentity || ''});
   }
   return rows;
 }
@@ -205,7 +213,7 @@ function createUploadHandler({listSessions, run, hubOrigin, scan, install = inst
     const hub = configuredOrigin();
     if (!hub) throw new UploadError('Configure the hub HTTPS address before signing in.', 503);
     const response = await fetch(hub + endpoint, {
-      method: 'POST', redirect: 'error', signal: AbortSignal.timeout(30000),
+      method: 'POST', redirect: 'error', signal: AbortSignal.timeout(endpoint === '/api/repositories' ? 300000 : 30000),
       headers: {'Content-Type': 'application/json', ...(token ? {Authorization: 'Bearer ' + token} : {}), ...headers},
       body: JSON.stringify(body)
     });
@@ -218,17 +226,27 @@ function createUploadHandler({listSessions, run, hubOrigin, scan, install = inst
   }
 
   async function scanPreview(selection) {
-    const records = structuredClone(selection.basicRecords);
-    for (const record of records) {
-      record.record.scan = await maskAndScan(record, scan);
-      if (Buffer.byteLength(JSON.stringify(record)) > maxRecord)
-        throw new UploadError('A scanned record exceeds the 16 MiB upload limit.', 413);
+    const records = [];
+    let skipped = selection.skipped || 0;
+    for (const original of selection.basicRecords) {
+      try {
+        const record = structuredClone(original);
+        record.record.scan = await maskAndScan(record, scan);
+        if (Buffer.byteLength(JSON.stringify(record)) > maxRecord)
+          throw new UploadError('A scanned record exceeds the 16 MiB upload limit.', 413);
+        records.push(record);
+      } catch {
+        skipped++;
+      }
     }
     selection.records = records;
+    selection.skipped = skipped;
   }
 
   function review() {
     return {key:preview.key, records:preview.records, email:account.email,
+      repositories:preview.repositories || [], blockedRepositories:preview.blockedRepositories || [],
+      skipped:preview.skipped || 0, blocked:preview.blocked || [],
       omissions:preview.records ? preview.omissions : undefined,
       scanRequired:!preview.records, installer:{release, version, available:canInstall}};
   }
@@ -264,6 +282,7 @@ function createUploadHandler({listSessions, run, hubOrigin, scan, install = inst
     if (req.method !== 'POST') { send(res, 405, {error: 'POST required.'}); return true; }
     if (busy) { send(res, 409, {error: 'Another upload action is in progress.'}); return true; }
     busy = true;
+    let confirmRequestStarted = false;
     try {
       const current = activeAccount();
       const expected = req.headers['x-workspace-session'];
@@ -274,7 +293,7 @@ function createUploadHandler({listSessions, run, hubOrigin, scan, install = inst
       if (action !== 'login' && (action !== 'logout' || expected) &&
           (!current || (expected && expected !== current.session)))
         throw new UploadError('Sign in with your hub email and password.', 401);
-      const body = await readBody(req);
+      const body = await readBody(req, action === 'confirm' ? 150 * 1024 * 1024 : 128 * 1024);
       let result = {};
       if (action === 'login') {
         if (typeof body.email !== 'string' || typeof body.password !== 'string')
@@ -296,6 +315,10 @@ function createUploadHandler({listSessions, run, hubOrigin, scan, install = inst
         }
       } else if (action === 'investment') {
         result = await remote('/api/investment/choices', {}, current.token);
+      } else if (action === 'repository-status') {
+        if (typeof body.repository_id !== 'string' || !/^[a-f0-9]{64}$/.test(body.repository_id))
+          throw new UploadError('Invalid repository selection.');
+        result = await remote('/api/repositories/status', {repository_id:body.repository_id}, current.token);
       } else if (action === 'list') {
         const sessions = await groupSessions(await listSessions(body.range));
         const markers = await exclusionMarkers();
@@ -331,17 +354,22 @@ function createUploadHandler({listSessions, run, hubOrigin, scan, install = inst
           throw new UploadError('Invalid project file selection.');
         const records = [];
         const omissions = [];
+        const blocked = [];
+        const repositoryUploads = [];
+        const blockedRepositories = [];
         const sessions = choices.length ? await groupSessions(await listSessions()) : [];
         const collected = new Set();
         let bytes = 0;
+        let skippedCount = 0;
         for (const id of new Set(body.ids)) {
+          try {
           const record = await prepare(run, id);
           const choice = choices.find(choice => choice.id === id);
           if (choice) {
             const source = sessions.find(session => session.id === id);
             if (choice.history && !source?.hasHistory)
               throw new UploadError('The selected session has no Git history. Refresh and review again.', 409);
-            for (const kind of ['snapshot','history']) {
+            for (const kind of ['snapshot']) {
               if (!choice[kind]) continue;
               // New clients explicitly select repository-wide history. Keep older scoped previews narrow.
               const scope = kind === 'history' && choice.historyScope === 'root' ? 'root' : choice.scope;
@@ -360,14 +388,39 @@ function createUploadHandler({listSessions, run, hubOrigin, scan, install = inst
               record.record.artifacts.push(artifact);
             }
           }
+          record.record.source_revision = record.revision;
+          record.revision = createHash('sha256').update(JSON.stringify(record.record)).digest('hex');
           const size = Buffer.byteLength(JSON.stringify(record));
           if (size > maxRecord) throw new UploadError('A session exceeds the 16 MiB upload limit.', 413);
           bytes += size;
           if (bytes > 32 * 1024 * 1024) throw new UploadError('Review a smaller batch (32 MiB maximum).', 413);
           records.push(record);
+          } catch (error) {
+            if (error instanceof UploadError && [409,413].includes(error.status))
+              blocked.push({session_id:sessionHash(id), reason:error.message});
+            else skippedCount++;
+          }
+        }
+        const repositoryIds = new Set();
+        for (const choice of choices.filter(item => item.history)) {
+          const source = sessions.find(session => session.id === choice.id);
+          if (!source?.hasHistory || !source.repositoryId || !source.projectRoot)
+            throw new UploadError('The selected project has no Git history. Refresh and review again.', 409);
+          if (repositoryIds.has(source.repositoryId)) continue;
+          repositoryIds.add(source.repositoryId);
+          try {
+            const status = await remote('/api/repositories/status', {repository_id:source.repositoryId}, current.token);
+            const repository = await collectRepository(source.projectRoot, status.refs || {});
+            if (!repository.unchanged) repositoryUploads.push(repository);
+          } catch (error) {
+            if (/upload limit/.test(error.message)) blockedRepositories.push({name:source.repositoryName || 'Git repository', reason:error.message});
+            else skippedCount++;
+          }
         }
         requireSameAccount();
-        preview = {key:randomUUID(), basicRecords:records, next:0, omissions};
+        preview = {key:randomUUID(), basicRecords:records, next:0, uploaded:0, unchanged:0, checked:null, confirmAttempts:0,
+          omissions, blocked, skipped:skippedCount, repositories:repositoryUploads,
+          blockedRepositories, repoNext:0};
         if (body.bypassScan === true) bypassScan();
         else {
           try { await scanPreview(preview); } catch {}
@@ -394,26 +447,67 @@ function createUploadHandler({listSessions, run, hubOrigin, scan, install = inst
       } else if (action === 'confirm') {
         if (!account || !preview?.records || preview.key !== body.key)
           throw new UploadError('Review this selection again before uploading.', 409);
+        if (preview.confirmAttempts >= 2)
+          throw new UploadError('Upload stopped after one retry. ' + (preview.records.length + preview.repositories.length - preview.next - preview.repoNext) + ' upload(s) failed.', 409);
         if (preview.records.some(record => record.record.scan.status === 'bypassed') &&
             body.confirmUnscanned !== true)
           throw new UploadError('Explicitly confirm this unscanned selection.', 409);
-        const pending = preview.records.slice(preview.next);
+        confirmRequestStarted = true;
+        let pending = preview.records.slice(preview.next);
         await requireAllowed(pending.map(record => record.session_id));
-        for (const [index, record] of pending.entries()) {
-          // A different workspace can change preferences while the previous request is in flight.
-          if (index > 0) await requireAllowed([record.session_id]);
+        if (!preview.checked) {
+          const existing = await remote('/api/uploads/existing', {
+            sessions:pending.map(record => ({session_id:record.session_id, revision:record.revision}))
+          }, current.token);
+          preview.checked = new Set(existing.unchanged);
+        }
+        while (pending.length && preview.checked.has(pending[0].session_id)) {
+          preview.next++;
+          preview.unchanged++;
+          pending = pending.slice(1);
+        }
+        if (pending.length) {
           requireSameAccount();
-          await remote('/api/uploads', record, current.token);
+          await requireAllowed([pending[0].session_id]);
+          await remote('/api/uploads', pending[0], current.token);
           requireSameAccount();
           preview.next++;
+          preview.uploaded++;
         }
-        result = {uploaded: preview.next}; preview = undefined;
+        if (!pending.length && preview.next === preview.records.length && preview.repoNext < preview.repositories.length) {
+          const repository = preview.repositories[preview.repoNext];
+          const currentRefs = await remote('/api/repositories/status', {repository_id:repository.repository_id}, current.token);
+          if (Object.entries(repository.refs).every(([ref, oid]) => currentRefs.refs?.[ref] === oid)) {
+            preview.repoNext++;
+            preview.unchanged++;
+          } else {
+            requireSameAccount();
+            await remote('/api/repositories', repository, current.token);
+            requireSameAccount();
+            preview.repoNext++;
+            preview.uploaded++;
+          }
+        }
+        const total = preview.records.length + preview.repositories.length;
+        const completed = preview.next + preview.repoNext;
+        const remaining = total - completed;
+        result = {uploaded:preview.uploaded, unchanged:preview.unchanged, completed, total,
+          remaining, done:remaining === 0};
+        if (remaining === 0) preview = undefined;
       } else throw new UploadError('Unknown action.', 404);
       if (action !== 'login' && action !== 'logout') requireSameAccount();
       send(res, 200, result);
     } catch (error) {
-      const message = error instanceof UploadError ? error.message : 'Could not complete this action. Check AgentsView and the hub connection, then retry.';
-      send(res, error.status || 502, {error: message, uploaded: error.uploaded || preview?.next || 0});
+      if (action === 'confirm' && confirmRequestStarted && preview) {
+        preview.confirmAttempts++;
+        preview.checked = null;
+        if (preview.confirmAttempts >= 2) preview.retryExhausted = true;
+      }
+      let message = error instanceof UploadError ? error.message : 'Could not complete this action. Check AgentsView and the hub connection, then retry.';
+      if (action === 'confirm' && preview?.retryExhausted)
+        message = 'Upload stopped after one retry. ' + (preview.records.length + preview.repositories.length - preview.next - preview.repoNext) + ' upload(s) failed.';
+      send(res, error.status || 502, {error: message, uploaded: error.uploaded || preview?.uploaded || 0,
+        retry_exhausted:action === 'confirm' && !!preview?.retryExhausted});
     } finally { busy = false; }
     return true;
   }
