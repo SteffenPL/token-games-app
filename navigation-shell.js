@@ -13,7 +13,7 @@ async function renderLocalPage(document, hub) {
       hubLink(remote) + ' data-hub-path="' + remote + '"');
   const header = `<a class="skip" href="#main">Skip to content</a>
 <header class="mast"><div class="brand">Token Games <span class="place">On this laptop</span></div>
-<div class="mast-account"><a class="bridge" data-hub-path="/setup" ${hubLink('/setup')}>Online hub</a>
+<div class="mast-account"><a class="bridge" data-hub-path="/" ${hubLink('/')}>Online hub</a>
 <span data-account-email hidden></span><a data-sign-in href="/login">Sign in</a>
 <button data-sign-out hidden>Sign out</button><span role="status" data-account-notice></span></div></header>
 <nav class="subnav" aria-label="Token Games pages">${menu}

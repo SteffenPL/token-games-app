@@ -3,12 +3,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 
-test('the current navigation group is marked without opening its menu on page load', async () => {
-  const group = {attributes:{}, dataset:{}, setAttribute(name, value) {
-    this.attributes[name] = value;
-    if (name === 'data-current') this.dataset.current = value;
-  }, removeAttribute(name) { delete this.attributes[name]; if (name === 'data-current') delete this.dataset.current; }};
-  const link = {attributes:{href:'/setup'}, dataset:{}, closest:() => group,
+test('Home is marked current only on the flat workspace dashboard', async () => {
+  const link = {attributes:{href:'/'}, dataset:{},
     getAttribute(name) { return this.attributes[name] || null; },
     setAttribute(name, value) { this.attributes[name] = value; },
     removeAttribute(name) { delete this.attributes[name]; }};
@@ -18,13 +14,15 @@ test('the current navigation group is marked without opening its menu on page lo
     ['[data-account-notice]', element()], ['[data-staff]', element()],
   ]);
   const document = {querySelector:selector => elements.get(selector),
-    querySelectorAll:selector => selector === '.subnav a' ? [link] : selector === '.nav-group' ? [group] : []};
-  const window = {addEventListener() {}};
-  const context = {document, window, location:{pathname:'/setup', search:'', hash:'', port:'4173'},
+    querySelectorAll:selector => selector === '.subnav a' ? [link] : []};
+  const events = {};
+  const window = {addEventListener(name, callback) { events[name] = callback; }};
+  const context = {document, window, location:{pathname:'/', search:'', hash:'', port:'4173'},
     URL, URLSearchParams, fetch:async () => { throw new Error('offline fixture'); }};
   vm.runInNewContext(fs.readFileSync(require.resolve('./navigation.js'), 'utf8'), context);
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(link.attributes['aria-current'], 'page');
-  assert.equal(group.dataset.current, 'true');
-  assert.equal(group.attributes.open, undefined);
+  context.location.hash = '#round';
+  events.hashchange();
+  assert.equal(link.attributes['aria-current'], undefined);
 });

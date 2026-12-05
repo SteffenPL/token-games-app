@@ -9,18 +9,13 @@ function showPage() {
   // the tabs existed. Continue accepting bookmarks to the original paths.
   const name = location.hash.slice(1);
   const next = ['setup', 'agentsview', 'round', 'sessions', 'investment'].includes(name) ? '/' + name
-    : ['/setup', '/sessions'].includes(location.pathname) ? location.pathname : '/setup';
+    : ['/setup', '/sessions'].includes(location.pathname) ? location.pathname : '/';
   if (next === pagePath) return;
   pagePath = next;
-  const href = '/#' + next.slice(1);
-  for (const link of document.querySelectorAll('.subnav a')) {
-    if (link.getAttribute('href') === href) {
-      link.setAttribute('aria-current', 'page');
-      const label = link.firstChild.textContent.trim();
-      el('page-heading').textContent = label;
-      document.title = label + ' · Token Games';
-    } else link.removeAttribute('aria-current');
-  }
+  const labels = {'/':'Workshop Home', '/setup':'Workspace setup', '/sessions':'Local sessions',
+    '/round':'Agent Cost Capture', '/investment':'Finals & tokens', '/agentsview':'AgentsView'};
+  el('page-heading').textContent = labels[next];
+  document.title = labels[next] + ' · Token Games';
   for (const panel of document.querySelectorAll('[data-page]')) panel.hidden = panel.dataset.page !== next;
   if (next === '/investment') refreshFinals();
   if (next === '/round' && !meterInitialized) {
@@ -347,7 +342,7 @@ async function refreshFinals() {
     for (const link of document.querySelectorAll('[data-play]')) {
       const url = new URL('/', data.base);
       url.searchParams.set('play', link.dataset.play);
-      if (['1', '2'].includes(link.dataset.play)) url.searchParams.set('choose', '1');
+      url.searchParams.set('mode', 'agent');
       link.href = url.href;
     }
     ['final-foundry', 'final-orchard'].forEach((scenario, index) => {

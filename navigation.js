@@ -11,17 +11,10 @@
   }
   function locationChanged() {
     signIn.href = '/login?' + new URLSearchParams({next: returnPath()});
-    const localHash = location.pathname === '/' ? location.hash : '';
-    const current = location.pathname === '/uploads' ? '/sessions' : location.pathname.startsWith('/uploads/') ? '/uploads' :
-      location.pathname === '/' ? ({'#setup':'/setup','#agentsview':'/agentsview','#round':'/capture',
-        '#sessions':'/sessions','#investment':'/investment'}[localHash] || '/setup') : location.pathname;
-    for (const group of document.querySelectorAll('.nav-group')) group.removeAttribute('data-current');
+    const atHome = ['/', '/index.html'].includes(location.pathname) && !location.hash;
     for (const link of document.querySelectorAll('.subnav a')) {
-      if (link.getAttribute('href') === current || link.getAttribute('href') === '/#' +
-          ({'/setup':'setup','/agentsview':'agentsview','/capture':'round','/sessions':'sessions','/investment':'investment'}[current] || '')) {
-        link.setAttribute('aria-current', 'page');
-        link.closest('.nav-group')?.setAttribute('data-current', 'true');
-      } else link.removeAttribute('aria-current');
+      if (atHome && link.getAttribute('href') === '/') link.setAttribute('aria-current', 'page');
+      else link.removeAttribute('aria-current');
     }
   }
   async function refresh() {
@@ -35,12 +28,15 @@
     identity.hidden = signOut.hidden = !account.email;
     signIn.hidden = !!account.email || location.pathname === '/login';
     one('[data-staff]').hidden = !account.staff;
+    for (const item of document.querySelectorAll('[data-signed-out]')) item.hidden = !!account.email;
+    for (const item of document.querySelectorAll('[data-cloud]')) item.hidden = !account.email;
     if (!account.hub) return;
     for (const link of document.querySelectorAll('[data-hub-path]')) {
       const url = new URL(link.dataset.hubPath, account.hub);
-      url.hash = 'workspace-port=' + location.port;
+      if (!['/game', '/feedback'].includes(link.dataset.hubPath)) url.hash = 'workspace-port=' + location.port;
       link.href = url.href;
-      link.hidden = link.hasAttribute('data-staff') && !account.staff;
+      link.hidden = (link.hasAttribute('data-staff') && !account.staff) ||
+        (link.hasAttribute('data-cloud') && !account.email);
     }
   }
   function sync() { refresh().catch(() => {}); }
