@@ -10,7 +10,7 @@ const beginMarker = '# >>> Token Games CLI >>>';
 const endMarker = '# <<< Token Games CLI <<<';
 const legacyMarker = '# Token Games CLI';
 const installedFiles = [
-  'tg.js', 'sysone.js', 'systemone.js', 'capture-cli.js', 'investment-cli.js', 'local-runtime.js', 'uninstall-cli.js',
+  'tg.js', 'systemone.js', 'capture-cli.js', 'investment-cli.js', 'local-runtime.js', 'uninstall-cli.js',
   'lunaroute-login.js', 'lunaroute-route.js', 'lunaroute-models.json', 'decision-usage.js',
   'systemone-models.json',
 ];
@@ -18,7 +18,7 @@ const localData = ['lunaroute', 'decision-receipts', 'never-upload'];
 
 const uninstallHelp = `Usage: tg uninstall
 
-Remove the Token Games CLI files and PATH entries after confirmation. A second confirmation is required to delete the local LunaRoute key, usage receipts, upload exclusions, and downloaded scanner tools. This does not remove the Token Games app or revoke access on the hub.`;
+Remove the Token Games CLI files and PATH entries after confirmation. If found, you can also remove legacy sysone command files. A separate confirmation is required to delete the local LunaRoute key, usage receipts, upload exclusions, and downloaded scanner tools. This does not remove the Token Games app or revoke access on the hub.`;
 
 async function ask(question, { input, output, confirm }) {
   if (confirm) return Boolean(await confirm(question));
@@ -138,7 +138,28 @@ function removeIfFile(file) {
   }
 }
 
-function removeInstallation(home, platform, env) {
+function legacyInstallationFiles(home, platform) {
+  const installDir = path.join(home, '.token-games', 'cli');
+  const bin = path.join(installDir, 'bin');
+  const files = [];
+  try {
+    const info = fs.lstatSync(installDir);
+    if (!info.isDirectory() || info.isSymbolicLink()) return files;
+  } catch (error) { if (error.code === 'ENOENT') return files; throw error; }
+  const legacyScript = path.join(installDir, 'sysone.js');
+  try {
+    if (fs.lstatSync(legacyScript).isFile()) files.push(legacyScript);
+  } catch (error) { if (error.code !== 'ENOENT') throw error; }
+  try {
+    const info = fs.lstatSync(bin);
+    if (!info.isDirectory() || info.isSymbolicLink()) return files;
+  } catch (error) { if (error.code === 'ENOENT') return files; throw error; }
+  const legacyLauncher = path.join(bin, `sysone${platform === 'win32' ? '.cmd' : ''}`);
+  if (isLauncher(legacyLauncher, 'sysone')) files.push(legacyLauncher);
+  return files;
+}
+
+function removeInstallation(home, platform, env, { removeLegacy = true } = {}) {
   const installDir = path.join(home, '.token-games', 'cli');
   const bin = path.join(installDir, 'bin');
   let removed = 0;
@@ -153,7 +174,9 @@ function removeInstallation(home, platform, env) {
     validBin = info.isDirectory() && !info.isSymbolicLink();
   } catch (error) { if (error.code !== 'ENOENT') throw error; }
   if (validBin) {
-    for (const [command, target, extension] of [['tg', 'tg'], ['systemone', 'systemone'], ['sysone', 'sysone']].flatMap(([name, entry]) =>
+    const launchers = [['tg', 'tg'], ['systemone', 'systemone']];
+    if (removeLegacy) launchers.push(['sysone', 'sysone']);
+    for (const [command, target, extension] of launchers.flatMap(([name, entry]) =>
       platform === 'win32' ? [[name, entry, '.cmd']] : [[name, entry, '']])) {
       const shim = path.join(bin, command + extension);
       if (isLauncher(shim, target)) removed += Number(removeIfFile(shim));
@@ -161,6 +184,7 @@ function removeInstallation(home, platform, env) {
   }
   if (validInstall) {
     for (const filename of installedFiles) removed += Number(removeIfFile(path.join(installDir, filename)));
+    if (removeLegacy) removed += Number(removeIfFile(path.join(installDir, 'sysone.js')));
   }
   let directoriesRemoved = 0;
   for (const [directory, safe] of [[bin, validBin], [installDir, validInstall]]) {
@@ -217,15 +241,21 @@ async function runUninstall(argv, {
     return 1;
   }
   const cliDir = path.join(home, '.token-games', 'cli');
+  const legacyFiles = legacyInstallationFiles(home, platform);
   if (!await ask(`Remove the Token Games command and PATH entries installed under ${cliDir}?`, { input, output, confirm })) {
     output.write('Uninstall canceled.\n');
     return 0;
   }
+  const removeLegacy = legacyFiles.length > 0 && await ask(
+    `Remove the legacy sysone command files found (${legacyFiles.map(file => path.relative(home, file)).join(', ')})?`,
+    { input, output, confirm },
+  );
   let result;
-  try { result = removeInstallation(home, platform, env); } catch {
+  try { result = removeInstallation(home, platform, env, { removeLegacy }); } catch {
     errors.write('Could not remove all Token Games CLI files.\n');
     return 1;
   }
+  if (legacyFiles.length && !removeLegacy) output.write('Kept the legacy sysone command files.\n');
   output.write('Token Games CLI removed. Your LunaRoute key and local data are still saved.\n');
   if (platform === 'win32' && !result.pathRemoved) {
     output.write('Remove the Token Games CLI folder from your user PATH manually if it remains there.\n');
@@ -245,4 +275,4 @@ async function runUninstall(argv, {
   return 0;
 }
 
-module.exports = { removeInstallation, removeLocalData, removeProfileBlock, runUninstall, uninstallHelp };
+module.exports = { legacyInstallationFiles, removeInstallation, removeLocalData, removeProfileBlock, runUninstall, uninstallHelp };
