@@ -87,7 +87,7 @@ test('preview freezes exact selected records, supports retry, and never sends lo
   assert.deepEqual(messages[0].tools, ['Read']);
   assert.equal(preview.records[0].record.messages[0].content,'api_key=[redacted] image=data:image/png;base64,[large Base64 omitted] done');
   assert.ok(rows.get('one').includes(image));
-  assert.deepEqual(calls,['/api/local/login']);
+  assert.deepEqual(calls,['/api/local/login','/api/uploads/existing']);
   rows.set('two','unreviewed changes');
   assert.equal((await post('confirm',{key:'other'})).status,409);
   const partial = await post('confirm',{key:preview.key});
@@ -225,6 +225,63 @@ test('upload stops after one retry and reports the number of remaining failed up
   assert.equal(attempts,2);
 });
 
+test('review checks for existing sessions before upload and reports new versus shared counts', async t => {
+  const hubOrigin = await serve(t, async (req,res) => {
+    if (req.url === '/api/local/login') return res.end('{"email":"a@example.test","token":"fixture"}');
+    if (req.url === '/api/uploads/existing') {
+      let raw = ''; for await (const chunk of req) raw += chunk;
+      const ids = JSON.parse(raw).sessions.map(row => row.session_id);
+      return res.end(JSON.stringify({unchanged:[ids[0]], changed:ids.slice(1)}));
+    }
+    assert.equal(req.url, '/api/uploads');
+    res.end('{"id":2}');
+  });
+  const {run} = archive();
+  const local = await serve(t, createUploadHandler({hubOrigin, run, exclusionDir:await temporaryExclusions(t),
+    scan:async () => ({version:'1.10.1', findings:[]})}));
+  const post = async (action, body) => {
+    const response = await fetch(local + '/api/uploads/' + action, {method:'POST',body:JSON.stringify(body)});
+    return {status:response.status, ...await response.json()};
+  };
+  await post('login',{email:'a@example.test',password:'test'});
+  const review = await post('prepare',{ids:['one','two']});
+  assert.equal(review.newSessions,1);
+  assert.equal(review.alreadySharedSessions,1);
+  assert.equal(review.newRepositories,0);
+  const uploaded = await post('confirm',{key:review.key});
+  assert.equal(uploaded.uploaded,1);
+  assert.equal(uploaded.unchanged,1);
+});
+
+test('repository preparation failures are counted separately from skipped sessions', async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'token-games-repository-skip-'));
+  t.after(() => fs.rm(root, {recursive:true, force:true}));
+  execFileSync('git', ['init','--quiet',root]);
+  execFileSync('git', ['-C',root,'config','user.email','fixture@example.test']);
+  execFileSync('git', ['-C',root,'config','user.name','Fixture']);
+  await fs.writeFile(path.join(root,'README.md'),'fixture');
+  execFileSync('git', ['-C',root,'add','README.md']);
+  execFileSync('git', ['-C',root,'commit','--quiet','-m','fixture']);
+  const hubOrigin = await serve(t, async (req,res) => {
+    if (req.url === '/api/local/login') return res.end('{"email":"a@example.test","token":"fixture"}');
+    if (req.url === '/api/repositories/status') return res.writeHead(503).end();
+    if (req.url === '/api/uploads/existing') return res.end('{"unchanged":[],"changed":["id"]}');
+    assert.fail('Unexpected hub request: ' + req.url);
+  });
+  const {run} = archive();
+  const local = await serve(t, createUploadHandler({hubOrigin, run, exclusionDir:await temporaryExclusions(t),
+    listSessions:async () => [{id:'one',folder:root}], scan:async () => ({version:'1.10.1',findings:[]})}));
+  const post = async (action, body) => {
+    const response = await fetch(local + '/api/uploads/' + action, {method:'POST',body:JSON.stringify(body)});
+    return {status:response.status, ...await response.json()};
+  };
+  await post('login',{email:'a@example.test',password:'test'});
+  const review = await post('prepare',{ids:['one'],artifacts:[{id:'one',scope:'root',snapshot:false,history:true}]});
+  assert.equal(review.status,200);
+  assert.equal(review.skipped,0);
+  assert.equal(review.skippedRepositories,1);
+});
+
 test('Betterleaks findings are masked before the projection and serialized record are verified', async () => {
   const {maskAndScan} = require('./upload-scan');
   const record = {record:{messages:[{content:'marker synthetic-secret'}],
@@ -270,6 +327,8 @@ test('Never upload persists across workspaces and blocks stale previews before s
   let uploads = 0;
   const hubOrigin = await serve(t, (req, res) => {
     if (req.url === '/api/local/login') return res.end('{"email":"a@example.test","token":"fixture"}');
+    if (req.url === '/api/uploads/existing') return res.end('{"unchanged":[],"changed":[]}');
+    if (req.url !== '/api/uploads') return res.writeHead(404).end();
     uploads++;
     res.end('{"id":1}');
   });

@@ -246,6 +246,11 @@ function createUploadHandler({listSessions, run, hubOrigin, scan, install = inst
   function review() {
     return {key:preview.key, records:preview.records, email:account.email,
       repositories:preview.repositories || [], blockedRepositories:preview.blockedRepositories || [],
+      newSessions:Math.max(0, (preview.records?.length || 0) - (preview.checked?.size || 0)),
+      alreadySharedSessions:preview.checked?.size || 0,
+      newRepositories:preview.repositories?.length || 0,
+      alreadySharedRepositories:preview.alreadySharedRepositories || 0,
+      skippedRepositories:preview.skippedRepositories || 0,
       skipped:preview.skipped || 0, blocked:preview.blocked || [],
       omissions:preview.records ? preview.omissions : undefined,
       scanRequired:!preview.records, installer:{release, version, available:canInstall}};
@@ -357,6 +362,8 @@ function createUploadHandler({listSessions, run, hubOrigin, scan, install = inst
         const blocked = [];
         const repositoryUploads = [];
         const blockedRepositories = [];
+        let alreadySharedRepositories = 0;
+        let skippedRepositories = 0;
         const sessions = choices.length ? await groupSessions(await listSessions()) : [];
         const collected = new Set();
         let bytes = 0;
@@ -412,19 +419,25 @@ function createUploadHandler({listSessions, run, hubOrigin, scan, install = inst
             const status = await remote('/api/repositories/status', {repository_id:source.repositoryId}, current.token);
             const repository = await collectRepository(source.projectRoot, status.refs || {});
             if (!repository.unchanged) repositoryUploads.push(repository);
+            else alreadySharedRepositories++;
           } catch (error) {
             if (/upload limit/.test(error.message)) blockedRepositories.push({name:source.repositoryName || 'Git repository', reason:error.message});
-            else skippedCount++;
+            else skippedRepositories++;
           }
         }
         requireSameAccount();
         preview = {key:randomUUID(), basicRecords:records, next:0, uploaded:0, unchanged:0, checked:null, confirmAttempts:0,
           omissions, blocked, skipped:skippedCount, repositories:repositoryUploads,
-          blockedRepositories, repoNext:0};
+          blockedRepositories, alreadySharedRepositories, skippedRepositories, repoNext:0};
         if (body.bypassScan === true) bypassScan();
         else {
           try { await scanPreview(preview); } catch {}
         }
+        requireSameAccount();
+        const existing = await remote('/api/uploads/existing', {
+          sessions:(preview.records || []).map(record => ({session_id:record.session_id, revision:record.revision}))
+        }, current.token);
+        preview.checked = new Set(existing.unchanged || []);
         requireSameAccount();
         result = review();
       } else if (['install-scanner','rescan','bypass'].includes(action)) {

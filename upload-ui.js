@@ -479,7 +479,13 @@ function drawReview(result) {
     'Betterleaks ' + result.installer.version + ' verified the preview after masking ' +
       result.records.reduce((sum, record) => sum + record.record.scan.masked, 0) + ' finding(s).';
   const summary = document.createElement('ul');
+  summary.append(reviewText('li', (result.newSessions || 0) + ' new session(s), ' +
+    (result.alreadySharedSessions || 0) + ' already-shared session(s); ' +
+    (result.newRepositories || 0) + ' new repository share(s), ' +
+    (result.alreadySharedRepositories || 0) + ' already-shared repository(ies).'));
   if (result.skipped) summary.append(reviewText('li', result.skipped + ' session(s) skipped because an unexpected scan or preparation error occurred.'));
+  if (result.skippedRepositories) summary.append(reviewText('li', result.skippedRepositories +
+    ' repository share(s) skipped because repository preparation failed.'));
   for (const blocked of result.blocked || [])
     summary.append(reviewText('li', 'Session ' + blocked.session_id.slice(0, 12) + ' cannot be uploaded: ' + blocked.reason));
   for (const blocked of result.blockedRepositories || [])
@@ -494,9 +500,9 @@ function drawReview(result) {
   });
   byId('repository-review').replaceChildren(...repositoryCards);
   renderReviewRecords(result);
-  byId('recipient').textContent = result.records?.length ?
-    'Ready to upload ' + result.records.length + ' redacted session(s) and ' + (result.repositories || []).length +
-      ' Git repository share(s) as ' + result.email + '.' : 'No sessions are ready to upload.';
+  byId('recipient').textContent = result.newSessions || result.newRepositories ?
+    'Ready to upload ' + result.newSessions + ' new redacted session(s) and ' + result.newRepositories +
+      ' new Git repository share(s) as ' + result.email + '.' : 'All reviewed data is already shared.';
   byId('review').hidden = false; byId('review').scrollIntoView();
   announce(result.scanRequired ? 'Choose a scan option to continue.' : 'Preview ready.');
 }
