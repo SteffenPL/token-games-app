@@ -15,6 +15,11 @@ function gitEnvironment() {
   return env;
 }
 
+function sameRefs(left = {}, right = {}) {
+  const entries = Object.entries(left);
+  return entries.length === Object.keys(right).length && entries.every(([ref, oid]) => right[ref] === oid);
+}
+
 async function git(folder, args, options = {}) {
   const result = await run('git', ['-C', folder, ...args], {env:gitEnvironment(),
     timeout:30000, maxBuffer:4 * 1024 * 1024, windowsHide:true, ...options});
@@ -54,4 +59,4 @@ async function collectRepository(folder, knownRefs = {}) {
   return {repository_id:repositoryId, name, identity:github || '', refs, bundle, unchanged:false};
 }
 
-module.exports = {collectRepository};
+module.exports = {collectRepository, sameRefs};

@@ -4,7 +4,15 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const {execFileSync} = require('node:child_process');
-const {collectRepository} = require('./upload-repository');
+const {collectRepository, sameRefs} = require('./upload-repository');
+
+test('ref equality includes deletions as well as additions and updates', () => {
+  const current = {'refs/heads/main':'a'.repeat(40)};
+  assert.equal(sameRefs(current, {...current}), true);
+  assert.equal(sameRefs(current, {...current,'refs/heads/old':'b'.repeat(40)}), false);
+  assert.equal(sameRefs(current, {'refs/heads/main':'c'.repeat(40)}), false);
+  assert.equal(sameRefs({}, current), false);
+});
 
 test('repository upload contains complete initial history then only objects missing at the hub', async t => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'token-games-repository-test-'));

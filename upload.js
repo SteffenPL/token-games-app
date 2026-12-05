@@ -7,7 +7,7 @@ const git = promisify(execFile);
 const { randomUUID, createHash } = require('node:crypto');
 const {collectArtifact} = require('./upload-artifacts');
 const {installScanner, maskAndScan, release, version, canInstall} = require('./upload-scan');
-const {collectRepository} = require('./upload-repository');
+const {collectRepository, sameRefs} = require('./upload-repository');
 
 const maxRecord = 16 * 1024 * 1024;
 class UploadError extends Error {
@@ -490,7 +490,7 @@ function createUploadHandler({listSessions, run, hubOrigin, scan, install = inst
         if (!pending.length && preview.next === preview.records.length && preview.repoNext < preview.repositories.length) {
           const repository = preview.repositories[preview.repoNext];
           const currentRefs = await remote('/api/repositories/status', {repository_id:repository.repository_id}, current.token);
-          if (Object.entries(repository.refs).every(([ref, oid]) => currentRefs.refs?.[ref] === oid)) {
+          if (sameRefs(repository.refs, currentRefs.refs || {})) {
             preview.repoNext++;
             preview.unchanged++;
           } else {
