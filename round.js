@@ -21,6 +21,8 @@ function createRoundReview({ meter, submitRound, accountEmail }) {
     if (review?.capture !== meter.state()) return null;
     return {
       key: review.key, capture: review.capture, extras: review.extras, total: review.total,
+      assignment: review.attempt?.payload.assignment, run: review.attempt?.payload.run,
+      steps: review.extras.length ? undefined : review.capture.steps,
       title: review.attempt?.payload.title, email: review.attempt?.email, submitted: review.submitted,
     };
   }
@@ -64,10 +66,9 @@ function createRoundReview({ meter, submitRound, accountEmail }) {
     }
   }
 
-  async function submit({ key, title, email }) {
+  async function submit({ key, title, email, assignment, run }) {
     if (preparing || sending) throw new RoundError('Wait for the current round action.', 409);
     if (!state() || review.key !== key) throw new RoundError('Review the current round before submitting.', 409);
-    if (review.submitted) return state();
     if (review.total.microdollars === null) throw new RoundError('There is no metered amount to submit.');
     if (typeof title !== 'string' || !title.trim() || title.trim().length > 512) {
       throw new RoundError('Enter a round title of up to 512 characters.');
@@ -84,9 +85,16 @@ function createRoundReview({ meter, submitRound, accountEmail }) {
       amount_usd: amountUsd,
       coverage: review.total.status === 'available' ? 'complete' : 'partial',
     };
-    if (review.attempt && payload.title !== review.attempt.payload.title) {
-      throw new RoundError('Use the original title when retrying this submission.', 409);
+    if (assignment !== undefined || run !== undefined) {
+      if (typeof assignment !== 'string' || !assignment || typeof run !== 'string' || !run)
+        throw new RoundError('Choose an assignment and completed run.');
+      Object.assign(payload, {assignment, run});
+      if (state().steps) payload.steps = state().steps;
     }
+    if (review.attempt && JSON.stringify(payload) !== JSON.stringify(review.attempt.payload)) {
+      throw new RoundError('Retry with the original title and run selection.', 409);
+    }
+    if (review.submitted) return state();
     const current = review;
     current.attempt ??= { email, payload };
     sending = true;

@@ -20,6 +20,7 @@ const usage = 'Usage: sysone <command> [--help]';
 const help = `${usage}
 
 Commands:
+  investment   Review and confirm Investment Challenge captures.
   login    Save your LunaRoute API key locally.
   models   List supported models and their request shapes.
   decide   Send a native System One JSON request from stdin.
@@ -142,6 +143,7 @@ async function run(argv, {
 } = {}) {
   try {
     const [command, option] = argv;
+    if (command === "investment") return require("./investment-cli").runInvestment(argv.slice(1), {input, output, errors});
     if (!argv.length || (argv.length === 1 && ['-h', '--help', 'help'].includes(command))) {
       output.write(help + '\n');
       return 0;

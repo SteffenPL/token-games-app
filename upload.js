@@ -294,6 +294,8 @@ function createUploadHandler({listSessions, run, hubOrigin, scan, install = inst
           try { await remote('/api/local/logout', {}, token); }
           catch (error) { if (error.status !== 401) throw error; }
         }
+      } else if (action === 'investment') {
+        result = await remote('/api/investment/choices', {}, current.token);
       } else if (action === 'list') {
         const sessions = await groupSessions(await listSessions(body.range));
         const markers = await exclusionMarkers();
@@ -418,10 +420,10 @@ function createUploadHandler({listSessions, run, hubOrigin, scan, install = inst
 
   handle.accountEmail = () => identityStatus().email;
   handle.configuredOrigin = configuredOrigin;
-  handle.submitRound = ({key, title, amount_usd, coverage}) => {
+  handle.submitRound = ({key, ...payload}) => {
     const current = activeAccount();
     if (!current) throw new UploadError('Sign in with your hub email and password.', 401);
-    return remote('/api/rounds', {title, amount_usd, coverage}, current.token, {'Idempotency-Key':key});
+    return remote(payload.assignment ? '/api/investment/captures' : '/api/rounds', payload, current.token, {'Idempotency-Key':key});
   };
   return handle;
 }

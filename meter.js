@@ -207,7 +207,8 @@ function reportPages(report, read) {
 // Freeze only accounting identities when Stop finalizes. A later picker refresh
 // may reindex transcripts, but cannot change which requests the capture paid for.
 async function captureIdentities(report, pages, read, start, end) {
-  const index = { identities: [], agents: new Set(), incomplete: new Set() };
+  const amounts = new Map();
+  const index = { amounts, identities: [], agents: new Set(), incomplete: new Set() };
   if (!amount(report.totals.cost)) return index;
   let explained = 0;
   try {
@@ -227,6 +228,10 @@ async function captureIdentities(report, pages, read, start, end) {
           for (const usage of session.rows) {
             const cost = amount(usage.cost);
             subtotal += cost;
+            if (cost > 0) {
+              const at = new Date(usage.timestamp).toISOString();
+              amounts.set(at, (amounts.get(at) || 0) + cost);
+            }
             if (usage.source !== 'message' || !cost) continue;
             index.agents.add(agent);
             const identity = identities.get(usage.message_ordinal);
@@ -377,6 +382,16 @@ function captureCost(agentsView, decisions) {
   };
 }
 
+function cumulativeSteps(amounts, total) {
+  if (!amounts.size || amounts.size > 20000 || !Number.isSafeInteger(total)) return;
+  let cumulative = 0;
+  const steps = [...amounts.keys()].sort().map(at => {
+    cumulative += amounts.get(at);
+    return {at, amount_usd: String(cumulative).padStart(10, '0').replace(/(.{9})$/, '.$1')};
+  });
+  if (cumulative === total) return steps;
+}
+
 function createMeter(read = run, now = () => new Date(), sync = () => syncLocal(read),
   readDecisions = createDecisionUsageReader()) {
   const refreshes = new Map();
@@ -482,12 +497,20 @@ function createMeter(read = run, now = () => new Date(), sync = () => syncLocal(
           }
         }
       }
-      const decisions = receiptStart < end ? await readDecisions(receiptStart, end) : null;
+      const receiptAmounts = new Map();
+      const decisions = receiptStart < end ? await readDecisions(receiptStart, end, receiptAmounts) : null;
       if (!decisions && agentsViewError && agentsViewError.code !== 'AGENTSVIEW_OFFLINE') throw agentsViewError;
       if (current === capture && current.stoppedAt === stoppedAt) {
         capturedIdentities = identities;
         current.result = { ...captureCost(cost, decisions), asOf: end };
         current.finalized = !!current.stoppedAt;
+        if (stoppedAt && identities?.amounts && !identities.incomplete.size && current.result.status === 'available') {
+          for (const [at, micro] of identities.amounts) {
+            receiptAmounts.set(at, (receiptAmounts.get(at) || 0) + micro * 1000);
+          }
+          const steps = cumulativeSteps(receiptAmounts, current.result.nanodollars ?? cost.microdollars * 1000);
+          if (steps) current.steps = steps;
+        }
       }
       return capture;
     })();

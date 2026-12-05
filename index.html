@@ -44,6 +44,12 @@ dialog h2 { margin-top:0 }
 </section>
 <div data-page="/agentsview" hidden class="hub-links"><section><h2><a href="/#round">Capture</a></h2><p>Measure laptop-wide spend for a round.</p></section>
 <section><h2><a href="/#sessions">Local sessions</a></h2><p>See per-session costs or <a href="/uploads">select sessions to upload</a>.</p></section></div>
+<section data-page="/investment" hidden>
+<h2>Practice markets</h2><p><a data-play="practice-harbor" href="https://investment-game.exe.xyz/?play=practice-harbor">The Fish Market</a> · <a data-play="practice-grid" href="https://investment-game.exe.xyz/?play=practice-grid">The Great Grill-Off</a></p>
+<h2>Your finals</h2><p>Open a final and enter one of your tokens.</p>
+<div class="field-row"><label for="foundry-tokens"><a data-play="1" href="https://investment-game.exe.xyz/?play=1&amp;choose=1">First final</a></label><textarea id="foundry-tokens" readonly rows="3"></textarea></div>
+<div class="field-row"><label for="orchard-tokens"><a data-play="2" href="https://investment-game.exe.xyz/?play=2&amp;choose=1">Second final</a></label><textarea id="orchard-tokens" readonly rows="3"></textarea></div>
+<p id="investment-status" role="status"></p><p><a href="/#round">Capture laptop spend</a></p></section>
 <section data-page="/round" hidden class="feature" aria-labelledby="capture-heading">
 <div class="row"><h2 id="capture-heading">Round spend</h2>
 <div>
@@ -93,7 +99,9 @@ dialog h2 { margin-top:0 }
 </details>
 <ul id="round-arithmetic"></ul>
 <p id="round-review-total"></p>
-<p>The hub receives the title, total USD and coverage.</p>
+<div class="field-row"><label for="round-run">Submit to</label><select id="round-run"><option value="">Hub round results only</option></select></div>
+<p id="investment-runs-status"></p><p id="investment-disclosure"></p>
+<details id="investment-series" hidden><summary>Review UTC amounts</summary><pre></pre></details>
 <p id="round-account"></p>
 <form id="round-login" hidden>
 <div class="field-row">

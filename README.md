@@ -38,3 +38,18 @@ Project exports contain UTF-8 text. The preview lists omissions, including symli
 The one-command installer configures the app for its hub. The standalone clone uses the conference hub at `https://token-games.exe.xyz`. For a different hub, set `TOKEN_GAMES_HUB_URL` to your hub origin before starting npm. Use HTTPS for remote hubs. Loopback HTTP works for local testing.
 
 The workspace discovers the AgentsView daemon on loopback. For an installation that requires API authentication, set `TOKEN_GAMES_AGENTSVIEW_TOKEN` in the npm server environment. To select another local archive, set `AGENTSVIEW_DATA_DIR` before starting the app. `AGENTSVIEW_BIN` selects the executable. If set, `TOKEN_GAMES_AGENTSVIEW_URL` must match the daemon origin reported by that CLI.
+
+## Investment Challenge
+
+Open Investment Challenge for practice markets and your private final tokens. After playing all 20 rounds, open Capture → Review and submit. Choose the final, token suffix and completed run under **Submit to**. Review the laptop-wide spend, any earlier sessions, coverage and optional cumulative UTC amounts. The title stays in the hub. The arena uses the submitted total as the replay fee source. Transcripts and individual model requests stay local.
+
+For a CLI or orchestrator, sign in on the running laptop app. Set `TOKEN_GAMES_APP_URL` to its printed loopback origin if it uses a port other than 4173. Use the same app for each command.
+
+    tg investment start
+    tg investment stop
+    tg investment runs
+    tg investment review ASSIGNMENT RUN "Final round" > reviewed.json
+
+Show the review document to the attendee. After their confirmation, run the following. Retry the identical document after a connection failure.
+
+    tg investment submit --confirm < reviewed.json
