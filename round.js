@@ -9,11 +9,11 @@ class RoundError extends Error {
 
 function createRoundReview({ meter, submitRound, accountEmail }) {
   let review;
-  let preparing = false;
+  let preparing = null;
   let sending = false;
 
   function start() {
-    if (preparing || sending) throw new RoundError('Wait for the current round action.', 409);
+    if ((preparing && preparing === meter.state()) || sending) throw new RoundError('Wait for the current round action.', 409);
     return meter.start();
   }
 
@@ -32,13 +32,13 @@ function createRoundReview({ meter, submitRound, accountEmail }) {
       throw new RoundError('Select valid local sessions.');
     }
     if (!meter.state()) throw new RoundError('Start a capture first.');
-    if (preparing || sending) throw new RoundError('Wait for the current round action.', 409);
+    if ((preparing && preparing === meter.state()) || sending) throw new RoundError('Wait for the current round action.', 409);
 
     const selection = [...new Set(ids)].sort();
     if (state() && (review.attempt || JSON.stringify(review.ids) === JSON.stringify(selection))) return state();
 
     const capture = meter.stop();
-    preparing = true;
+    preparing = capture;
     try {
       await meter.sample();
       const extras = await meter.preStart(selection, capture.startedAt);
@@ -62,12 +62,12 @@ function createRoundReview({ meter, submitRound, accountEmail }) {
       review = { key: randomUUID(), capture, ids: selection, extras, total };
       return state();
     } finally {
-      preparing = false;
+      if (preparing === capture) preparing = null;
     }
   }
 
   async function submit({ key, title, email, assignment, run, receipt }) {
-    if (preparing || sending) throw new RoundError('Wait for the current round action.', 409);
+    if ((preparing && preparing === meter.state()) || sending) throw new RoundError('Wait for the current round action.', 409);
     if (!state() || review.key !== key) throw new RoundError('Review the current round before submitting.', 409);
     if (review.capture.arenaRun && run !== review.capture.arenaRun)
       throw new RoundError('This capture belongs to a different investment game.', 409);

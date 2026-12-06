@@ -455,6 +455,15 @@ function createMeter(read = run, now = () => new Date(), sync = () => syncLocal(
     }
     return capture;
   }
+  function cancel(startedAt, stoppedAt) {
+    if (!capture?.stoppedAt || capture.finalized || capture.startedAt !== startedAt || capture.stoppedAt !== stoppedAt)
+      throw Object.assign(new Error('The capture changed. Check the current capture.'), {status:409});
+    capture = null;
+    reading = null;
+    capturedIdentities = undefined;
+    evidence = new Set();
+    return null;
+  }
   function sample() {
     if (!capture || capture.finalized) return capture;
     if (reading) return reading;
@@ -531,7 +540,7 @@ function createMeter(read = run, now = () => new Date(), sync = () => syncLocal(
     }
     return preStartCosts(read, rows, capturedIdentities);
   }
-  return { refresh, start, stop, sample, preStart, state: () => capture };
+  return { refresh, start, stop, cancel, sample, preStart, state: () => capture };
 }
 
 module.exports = { daemonConnection, syncLocal, createMeter, listSessions, run, roundCost, sessionCost };

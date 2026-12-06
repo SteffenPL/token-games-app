@@ -94,6 +94,10 @@ const server = http.createServer(async (request, response) => {
       const review = await rounds.prepare([]);
       return json(response, 200, {key:review.key, ...arenaReading(current, cutoffs)});
     }
+    if (request.method === 'POST' && request.url === '/api/capture/cancel') {
+      const {startedAt, stoppedAt} = await readBody(request);
+      return json(response, 200, meter.cancel(startedAt, stoppedAt));
+    }
     if (request.method === 'GET' && request.url === '/api/capture') return json(response, 200, meter.state());
     if (request.method === 'GET' && request.url === '/api/capture/review') return json(response, 200, rounds.state());
     if (request.method === 'POST' && request.url === '/api/capture/review') {

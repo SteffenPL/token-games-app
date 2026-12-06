@@ -219,6 +219,7 @@ function renderCapture(data) {
   const finishing = data?.stoppedAt && !data.finalized;
   el('capture-button').textContent = active ? 'Stop capture' : finishing ? 'Finalizing…' : 'Start capture';
   el('capture-button').disabled = !!finishing || roundBusy;
+  el('cancel-capture').hidden = !finishing;
   const reviewButton = el('review-round');
   reviewButton.hidden = !data;
   reviewButton.disabled = roundBusy || !!review?.submitted;
@@ -672,6 +673,24 @@ async function initialize() {
     el('capture-status').textContent = error.message;
   }
 }
+el('cancel-capture').addEventListener('click', async () => {
+  const button = el('cancel-capture');
+  button.disabled = true;
+  const {startedAt, stoppedAt} = capture;
+  clearTimeout(timer);
+  const current = ++generation;
+  try {
+    await request('/api/capture/cancel', true, {startedAt, stoppedAt});
+    review = undefined;
+    renderCapture(null);
+    el('capture-status').textContent = 'Capture canceled.';
+  } catch (error) {
+    el('capture-status').textContent = error.message;
+    if (current === generation) await sample(current);
+  } finally {
+    button.disabled = false;
+  }
+});
 el('capture-button').addEventListener('click', changeCapture);
 el('refresh').addEventListener('click', refresh);
 let setupAction;

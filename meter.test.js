@@ -169,3 +169,23 @@ test('refresh streams the first batch before the last finishes and shares in-fli
   await Promise.all([first, second]);
   assert.deepEqual(catchup.at(-1), ['costs', 1]);
 });
+
+test('cancel during final scan lets a new capture start before the scan returns', async () => {
+  let time = 1000;
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  const meter = createMeter(async () => fixture(0, [], 0), () => new Date(time), () => pending, async () => null);
+  const first = meter.start();
+  time = 2000;
+  meter.stop();
+  const finalScan = meter.sample();
+  assert.throws(() => meter.cancel('stale', first.stoppedAt));
+  meter.cancel(first.startedAt, first.stoppedAt);
+  assert.equal(meter.state(), null);
+  const next = meter.start();
+  release();
+  await finalScan;
+  assert.equal(meter.state(), next);
+  assert.equal(next.result, null);
+  assert.equal(next.stoppedAt, null);
+});
