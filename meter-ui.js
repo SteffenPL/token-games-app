@@ -455,6 +455,49 @@ el('game-cost-reopen').addEventListener('click', async event => {
 el('game-cost-review').addEventListener('click', () => openRoundReview(false));
 el('game-cost-sessions').addEventListener('click', () => openRoundReview(true));
 
+const arenaOrigin = 'https://investment-game.exe.xyz';
+const arenaFrame = el('arena-frame');
+const market = el('capture-market');
+for (const link of document.querySelectorAll('[data-play]')) {
+  market.add(new Option(link.textContent, link.dataset.play));
+}
+let playCapture;
+el('capture-play').onclick = async event => {
+  const button = event.currentTarget;
+  button.disabled = true;
+  try {
+    const capture = await request('/api/capture/start');
+    if (capture.stoppedAt) throw new Error('Finish reviewing the previous capture first.');
+    playCapture = capture.startedAt;
+    const url = new URL('/', arenaOrigin);
+    url.search = new URLSearchParams({play: market.value, mode: 'agent', workspace: location.origin});
+    arenaFrame.src = url.href;
+    arenaFrame.hidden = false;
+    market.disabled = true;
+  } catch (error) {
+    el('investment-status').textContent = error.message;
+    button.disabled = false;
+  }
+};
+window.addEventListener('message', async event => {
+  if (event.origin !== arenaOrigin || event.source !== arenaFrame.contentWindow ||
+      event.data?.type !== 'investment-results' || typeof event.data.receipt !== 'string' ||
+      !event.data.receipt || event.data.receipt.length > 4096 || !playCapture) return;
+  try {
+    const capture = await request('/api/capture', false);
+    if (capture?.startedAt !== playCapture) throw new Error('The active capture has changed.');
+    await request('/api/capture/stop');
+    const sampled = await request('/api/capture/sample');
+    if (!sampled.finalized) throw new Error('Capture is still finalizing. Choose To results again.');
+    sessionStorage.setItem(gameStorageKey, event.data.receipt);
+    history.pushState(null, '', '/game-cost');
+    showPage();
+  } catch (error) {
+    el('investment-status').textContent = error.message;
+    el('investment-status').scrollIntoView();
+  }
+});
+
 let finalsRequest = 0;
 async function refreshFinals() {
   const serial = ++finalsRequest;
