@@ -1,6 +1,7 @@
 'use strict';
 
 const usage = `tg investment start | stop | runs
+tg capture submit --game GAME_ID
 tg investment review ASSIGNMENT RUN TITLE
 tg investment submit --confirm < reviewed.json
 
@@ -46,7 +47,9 @@ async function runInvestment(args, {input = process.stdin, output = process.stdo
     }
     const [command, assignment, run, title] = args;
     let result;
-    if (args.length === 1 && ['start', 'stop'].includes(command)) {
+    if (args.length === 3 && command === 'submit' && assignment === '--game') {
+      result = await require('./submit-game').submitGame(run, {api, env, fetchRequest});
+    } else if (args.length === 1 && ['start', 'stop'].includes(command)) {
       await api('capture/' + command, {});
       const capture = await api('capture/sample', {});
       result = {started_at: capture.startedAt, stopped_at: capture.stoppedAt, result: capture.result};

@@ -10,7 +10,7 @@ const beginMarker = '# >>> Token Games CLI >>>';
 const endMarker = '# <<< Token Games CLI <<<';
 const legacyMarker = '# Token Games CLI';
 const installedFiles = [
-  'tg.js', 'systemone.js', 'capture-cli.js', 'investment-cli.js', 'local-runtime.js', 'uninstall-cli.js',
+  'tg.js', 'systemone.js', 'capture-cli.js', 'investment-cli.js', 'submit-game.js', 'local-runtime.js', 'uninstall-cli.js',
   'lunaroute-login.js', 'lunaroute-route.js', 'lunaroute-models.json', 'decision-usage.js',
   'systemone-models.json',
 ];

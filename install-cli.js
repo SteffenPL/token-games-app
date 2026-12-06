@@ -70,7 +70,7 @@ function install() {
       : oldText.startsWith('#!/bin/sh\n') && oldText.includes('"${0%/*}/../sysone.js" "$@"');
     if (pointsToOldLauncher && fs.lstatSync(oldSysone).isFile()) fs.unlinkSync(oldSysone);
   } catch (error) { if (error.code !== 'ENOENT') throw error; }
-  for (const file of ['tg.js', 'systemone.js', 'capture-cli.js', 'investment-cli.js', 'local-runtime.js', 'uninstall-cli.js',
+  for (const file of ['tg.js', 'systemone.js', 'capture-cli.js', 'investment-cli.js', 'submit-game.js', 'local-runtime.js', 'uninstall-cli.js',
     'lunaroute-login.js', 'lunaroute-route.js', 'lunaroute-models.json', 'decision-usage.js', 'systemone-models.json']) {
     fs.copyFileSync(path.join(__dirname, file), path.join(installDir, file));
   }

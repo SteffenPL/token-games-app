@@ -13,6 +13,7 @@ const help = `Usage: tg <command> [options]
 
 Capture local usage:
   tg capture start|stop       Start or finish a Token Games capture.
+  tg capture submit --game ID Attach the stopped capture to a completed game.
   tg investment               Review and confirm a capture for a completed final.
 
 Use LunaRoute:
@@ -32,7 +33,7 @@ Use “tg help <command>” for details.`;
 
 const helpByCommand = {
   investment: investmentHelp,
-  capture: 'Usage: tg capture <start|stop>\n\nStart or stop a laptop-wide usage capture in the running Token Games app.',
+  capture: 'Usage: tg capture <start|stop> or tg capture submit --game GAME_ID\n\nSubmit the stopped capture from the signed-in app. For practice set ARENA_PRACTICE_SCENARIO, ARENA_PRACTICE_SESSION and ARENA_PRACTICE_ATTEMPT from the prompt. For finals use ARENA_SCENARIO_TOKEN.',
   lunaroute: `Usage: tg lunaroute <login|models|claude|codex> ...
 
   login                 Save your Token Games LunaRoute key in the private local key store.

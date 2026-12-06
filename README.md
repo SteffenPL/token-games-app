@@ -100,3 +100,10 @@ On the laptop you used to play, choose **Provide LLM costs** on the completed tr
 Review the laptop capture, or select the sessions used for this attempt if you did not start a capture. Selected-session costs are a partial estimate and can include work outside the game. Check the amount, coverage and any timed breakdown before attaching. Only the reviewed cost data goes to the arena; this action does not upload sessions. After confirmation, **Back to game stats** opens that attempt’s statistics.
 
 If the handoff expires, start again from the completed game. If the local app is on another port, use the port printed by its launcher. If your running app predates the game-cost page, finish any active capture you need before restarting it with the current installer.
+
+
+### Submit a game capture from an agent
+
+Start the signed-in laptop app. In the game prompt, ask the agent to run `tg capture start` before the first game request. After the terminal response, run `tg capture stop`, then `tg capture submit --game GAME_ID`. Keep the laptop app open until submission succeeds. The command prints the hub receipt and can be retried for the same game.
+
+For practice, pass the prompt's scenario, practice session and attempt number as environment variables `ARENA_PRACTICE_SCENARIO`, `ARENA_PRACTICE_SESSION` and `ARENA_PRACTICE_ATTEMPT`. A final uses the same `ARENA_SCENARIO_TOKEN` as gameplay. Keep credentials out of logs. The submission uses the stopped laptop-wide capture, including metered subagent and decision-model activity within that window.

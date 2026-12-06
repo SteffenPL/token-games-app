@@ -70,7 +70,10 @@ const server = http.createServer(async (request, response) => {
     if (request.method === 'GET' && request.url === '/api/capture') return json(response, 200, meter.state());
     if (request.method === 'GET' && request.url === '/api/capture/review') return json(response, 200, rounds.state());
     if (request.method === 'POST' && request.url === '/api/capture/review') {
-      return json(response, 200, await rounds.prepare((await readBody(request)).ids));
+      const body = await readBody(request);
+      if (body?.stoppedCapture !== undefined && (!meter.state()?.finalized || meter.state().startedAt !== body.stoppedCapture))
+        return json(response, 409, {error: 'The stopped capture changed. Check the current capture.'});
+      return json(response, 200, await rounds.prepare(body.ids));
     }
     if (request.method === 'POST' && request.url === '/api/game-cost/sessions') {
       const {run, key, ids} = await readBody(request);
