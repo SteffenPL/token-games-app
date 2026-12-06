@@ -23,16 +23,20 @@ test('Claude switches restore previous routing and preserve other settings edits
   t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
   const file = path.join(dir, 'settings.json');
   const original = {ANTHROPIC_AUTH_TOKEN: 'previous', OTHER: 'keep'};
-  fs.writeFileSync(file, JSON.stringify({env: original}));
+  fs.writeFileSync(file, JSON.stringify({env: original, modelPicker: {options: []}}));
   const options = {env: {CLAUDE_CONFIG_DIR: dir}, credentials: {load: async () => 'fixture'},
     spawnProcess: () => assert.fail('switch launched a process')};
   for (const mode of ['on', 'on']) assert.equal(await runRoute(['claude', mode], options), 0);
   const config = JSON.parse(fs.readFileSync(file));
+  assert.equal(config.modelPicker.replaceBuiltInOptions, true);
+  assert.equal(config.modelPicker.options.length, 10);
+  assert.equal(config.modelPicker.options[0].model, 'deepseek-4.1-flash');
+  assert.equal(config.modelPicker.options.at(-1).model, 'muse-spark-open-background');
   assert.equal(config.env.ANTHROPIC_AUTH_TOKEN, 'fixture');
   assert.equal(config.env.ANTHROPIC_BASE_URL, 'https://gw.lunaroute.com');
   fs.writeFileSync(file, JSON.stringify({...config, theme: 'dark'}));
   for (const mode of ['off', 'off']) assert.equal(await runRoute(['claude', mode], options), 0);
-  assert.deepEqual(JSON.parse(fs.readFileSync(file)), {env: original, theme: 'dark'});
+  assert.deepEqual(JSON.parse(fs.readFileSync(file)), {env: original, modelPicker: {options: []}, theme: 'dark'});
 });
 
 test('Codex run routes one launch using the stored key and provider overrides', async () => {

@@ -31,6 +31,22 @@ function saveSettings(file, value) {
   }
 }
 
+const claudePicker = {
+  replaceBuiltInOptions: true,
+  options: [
+    ['deepseek-4.1-flash', 'DeepSeek 4.1 Flash'],
+    ['deepseek-4.1-flash-background', 'DeepSeek v4.1 Flash Background'],
+    ['glm-5.3', 'GLM 5.3'],
+    ['glm-5.3-background', 'GLM 5.3 Background'],
+    ['glm-5.3-flash', 'GLM 5.3 Flash'],
+    ['glm-5.3-flash-background', 'GLM 5.3 Flash Background'],
+    ['glm-5.3-vision', 'GLM 5.3 Vision'],
+    ['glm-5.3-vision-background', 'GLM 5.3 Vision Background'],
+    ['muse-spark-open', 'Muse Spark Open'],
+    ['muse-spark-open-background', 'Muse Spark Open Background'],
+  ].map(([model, label]) => ({model, label, description: 'Managed by LunaRoute'})),
+};
+
 function switchClaude(dir, key) {
   const settings = path.join(dir, 'settings.json');
   const backup = path.join(dir, '.token-games-route.json');
@@ -52,10 +68,17 @@ function switchClaude(dir, key) {
     } : JSON.parse(saved);
     if (!object(previous.env)) throw new Error('Invalid backup.');
     if (key) {
-      if (saved === null) saveSettings(backup, previous);
+      if (!Object.hasOwn(previous, 'hadPicker')) {
+        previous.hadPicker = Object.hasOwn(config, 'modelPicker');
+        if (previous.hadPicker) previous.modelPicker = config.modelPicker;
+        saveSettings(backup, previous);
+      }
+      config.modelPicker = claudePicker;
       config.env = {...config.env, ...routed};
       saveSettings(settings, config);
     } else {
+      if (previous.hadPicker === true) config.modelPicker = previous.modelPicker;
+      if (previous.hadPicker === false) delete config.modelPicker;
       config.env ??= {};
       for (const name of Object.keys(routed)) delete config.env[name];
       Object.assign(config.env, previous.env);
