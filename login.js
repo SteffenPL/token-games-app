@@ -3,7 +3,7 @@
 const loginForm = document.getElementById('workspace-login');
 const loginButton = loginForm.querySelector('button');
 const loginStatus = document.getElementById('login-status');
-const localTabs = new Set(['/', '/index.html', '/setup', '/sessions', '/uploads']);
+const localTabs = new Set(['/', '/index.html', '/setup', '/sessions', '/uploads', '/game-cost']);
 
 function loginDestination() {
   const target = new URLSearchParams(location.search).get('next') || '/';

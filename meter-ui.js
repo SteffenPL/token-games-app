@@ -8,15 +8,16 @@ function showPage() {
   // Fragments reach the same home document even on a launcher started before
   // the tabs existed. Continue accepting bookmarks to the original paths.
   const name = location.hash.slice(1);
-  const next = ['setup', 'agentsview', 'round', 'sessions', 'investment'].includes(name) ? '/' + name
+  const next = location.pathname === '/game-cost' ? '/game-cost' : ['setup', 'agentsview', 'round', 'sessions', 'investment'].includes(name) ? '/' + name
     : ['/setup', '/sessions'].includes(location.pathname) ? location.pathname : '/';
   if (next === pagePath) return;
   pagePath = next;
   const labels = {'/':'Workshop Home', '/setup':'Workspace setup', '/sessions':'Local sessions',
-    '/round':'Agent Cost Capture', '/investment':'Finals & tokens', '/agentsview':'AgentsView'};
+    '/game-cost':'Provide LLM costs', '/round':'Agent Cost Capture', '/investment':'Finals & tokens', '/agentsview':'AgentsView'};
   el('page-heading').textContent = labels[next];
   document.title = labels[next] + ' · Token Games';
   for (const panel of document.querySelectorAll('[data-page]')) panel.hidden = panel.dataset.page !== next;
+  if (next === '/game-cost') { openGameCost(); return; }
   if (next === '/investment') refreshFinals();
   if (next === '/round' && !meterInitialized) {
     meterInitialized = true;
@@ -52,7 +53,7 @@ async function request(path, post = true, body = {}) {
   const options = post ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {};
   const response = await fetch(path, options);
   const data = await response.json();
-  if (!response.ok) throw new Error(data.error || 'Request failed. Please retry.');
+  if (!response.ok) throw Object.assign(new Error(data.error || 'Request failed. Please retry.'), {status:response.status});
   return data;
 }
 
@@ -281,19 +282,24 @@ async function changeCapture() {
 
 function renderReview() {
   const title = el('round-title');
-  title.value = review.title || title.value || 'Round 1';
+  title.value = review.title || title.value || (gameTarget ? gameTarget.label : 'Round 1');
   title.readOnly = !!review.title;
   el('round-extras').hidden = !!review.title;
-  el('round-review-period').textContent = clock(review.capture.startedAt) + ' – ' + clock(review.capture.stoppedAt);
+  const timestamp = gameTarget ? localGameTime : clock;
+  el('round-review-period').textContent = review.capture.sessionsOnly
+    ? 'Selected session spend through ' + localGameTime(review.capture.startedAt)
+    : 'Capture window · ' + timestamp(review.capture.startedAt) + ' – ' + timestamp(review.capture.stoppedAt);
   const arithmetic = el('round-arithmetic');
   arithmetic.replaceChildren();
   const window = document.createElement('li');
-  window.append('Capture window · ', money(review.capture.result));
-  arithmetic.append(window);
+  if (!review.capture.sessionsOnly) {
+    window.append('Capture window · ', gameTarget ? gameAmount(review.capture.result) : money(review.capture.result));
+    arithmetic.append(window);
+  }
   for (const part of review.extras) {
     const item = document.createElement('li');
     const name = roundSessions.get(part.id) || part.id;
-    item.append(name + ' before Start · ', money(part));
+    item.append(name + (review.capture.sessionsOnly ? ' · ' : ' before Start · '), gameTarget ? gameAmount(part) : money(part));
     if (!review.title) {
       const remove = document.createElement('button');
       remove.type = 'button';
@@ -305,9 +311,17 @@ function renderReview() {
     }
     arithmetic.append(item);
   }
-  el('round-review-total').replaceChildren('Total · ', money(review.total));
+  if (gameTarget) {
+    const coverage = {available:'complete coverage', partial:'partial coverage', unavailable:'no measured cost'};
+    const total = gameAmount(review.total) + ' · ' + coverage[review.total.status];
+    el('round-review-total').textContent = 'Reviewed total · ' + total;
+    el('session-cost-confirmation').hidden = !review.capture.sessionsOnly || !review.extras.length;
+    el('session-confirm-total').textContent = total;
+    el('session-confirm-destination').textContent = el('round-destination').textContent;
+  } else el('round-review-total').replaceChildren('Total · ', money(review.total));
   el('round-review-status').textContent = {
-    partial: 'The total includes the measured portion. Some activity is unpriced or missing.',
+    partial: review.capture.sessionsOnly ? 'Only measured costs in your selection are counted. Unavailable sessions contribute no amount. Other game activity may be missing.'
+      : 'The total includes the measured portion. Some activity is unpriced or missing.',
     unavailable: 'No metered amount is available to submit.',
   }[review.total.status] || '';
 }
@@ -318,8 +332,15 @@ async function updateRoundExtras(ids) {
   renderRoundAccount();
   el('round-review-status').textContent = 'Reading session spend from before Start…';
   try {
-    review = await request('/api/capture/review', true, { ids });
+    review = review.capture.sessionsOnly
+      ? await request('/api/game-cost/sessions', true, {ids, key:review.key, run:gameTarget.run})
+      : await request('/api/capture/review', true, {ids});
     renderReview();
+    if (review.capture.sessionsOnly && review.extras.length) {
+      el('round-extras').open = false;
+      el('review-fields').focus({preventScroll:true});
+      el('review-fields').scrollTop = 0;
+    }
   } catch (error) {
     el('round-review-status').textContent = error.message;
   } finally {
@@ -327,6 +348,106 @@ async function updateRoundExtras(ids) {
     renderRoundAccount();
   }
 }
+
+const gameCostDollars = new Intl.NumberFormat('en-US', {style:'currency', currency:'USD', maximumFractionDigits:9});
+const localGameTime = value => new Date(value).toLocaleString(undefined, {
+  year:'numeric', month:'short', day:'numeric', hour:'numeric', minute:'2-digit', second:'2-digit', timeZoneName:'short',
+});
+function gameAmount(total) {
+  if (total.microdollars === null) return 'Unavailable';
+  return gameCostDollars.format(total.nanodollars == null ? total.microdollars / 1e6 : total.nanodollars / 1e9);
+}
+let gameTarget;
+let gameReceipt;
+const gameStorageKey = 'token-games-postplay-receipt';
+
+function statsLink(raw) {
+  const url = new URL(raw);
+  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && ['127.0.0.1','localhost'].includes(url.hostname)))
+    throw new Error('Return to the arena tab to open your game stats.');
+  return url.href;
+}
+
+function finishGameCost(url) {
+  const link = el('game-cost-stats');
+  if (url) {
+    link.href = statsLink(url);
+    link.hidden = false;
+  }
+  el('game-cost-status').textContent = 'Your reviewed LLM cost is attached to this game.' + (url ? '' : ' Return to the arena to see your stats.');
+  el('game-cost-review').hidden = el('game-cost-sessions').hidden = true;
+  const back = el('game-cost-back');
+  back.hidden = !!url || !gameTarget.game_url;
+  back.textContent = 'Back to this game';
+  sessionStorage.removeItem(gameStorageKey);
+  gameReceipt = undefined;
+}
+
+async function openGameCost() {
+  const status = el('game-cost-status');
+  try {
+    if (location.hash) {
+      const receipt = new URLSearchParams(location.hash.slice(1)).get('receipt');
+      history.replaceState(null, '', '/game-cost');
+      sessionStorage.removeItem(gameStorageKey);
+      if (receipt && receipt.length <= 4096) sessionStorage.setItem(gameStorageKey, receipt);
+    }
+    gameReceipt = sessionStorage.getItem(gameStorageKey);
+    if (!gameReceipt) throw new Error('Open Provide LLM costs from the completed game’s stats page.');
+    const account = await request('/api/uploads/status', false);
+    if (!account.email) {
+      status.textContent = 'Sign in to your workshop account to review costs for this game.';
+      el('game-cost-login').hidden = false;
+      return;
+    }
+    const target = await request('/api/uploads/game-cost', true, {receipt:gameReceipt});
+    if (!target.run || !target.scenario) throw new Error('The game could not be identified. Open its stats again.');
+    gameTarget = target;
+    el('game-cost-target').textContent = target.label;
+    const kind = target.scenario.startsWith('practice-') ? 'Practice' : 'Final';
+    el('game-cost-id').textContent = kind + ' · Game ID ' + target.run;
+    if (target.game_url) {
+      el('game-cost-back').href = statsLink(target.game_url);
+      el('game-cost-back').hidden = false;
+    }
+    if (target.attached) {
+      status.textContent = 'Your reviewed LLM cost is already attached to this game.';
+      el('game-cost-back').textContent = 'Back to this game';
+      el('game-cost-reopen').hidden = false;
+      return;
+    }
+    const [record, priorReview] = await Promise.all([
+      request('/api/capture', false), request('/api/capture/review', false)]);
+    const available = record && !priorReview?.submitted && (!priorReview?.run || priorReview.run === target.run);
+    status.textContent = available
+      ? (!record.stoppedAt ? 'Stop and review closes the current capture window. You can start a new capture later. '
+        : 'Review the spend measured during your laptop capture. ') + 'To use only specific sessions, choose them below. Nothing is sent until you confirm.'
+      : 'Choose the local sessions used for this game. You can inspect their measured spend before sending anything.';
+    const reviewButton = el('game-cost-review');
+    reviewButton.hidden = !available;
+    reviewButton.textContent = record && !record.stoppedAt ? 'Stop and review capture' : 'Review laptop capture';
+    el('game-cost-sessions').hidden = false;
+    el('game-cost-sessions').classList.toggle('secondary', !!available);
+  } catch (error) {
+    status.textContent = error.message;
+    el('game-cost-login').hidden = error.status !== 401;
+  }
+}
+el('game-cost-reopen').addEventListener('click', async event => {
+  const button = event.currentTarget;
+  button.disabled = true;
+  try {
+    const target = await request('/api/uploads/game-cost', true, {receipt:gameReceipt, reopen:true});
+    if (!target.attached || target.run !== gameTarget.run || !target.stats_url)
+      throw new Error('Game stats could not be reopened. Return to your game and try again.');
+    finishGameCost(target.stats_url);
+    location.assign(statsLink(target.stats_url));
+  } catch (error) {
+    el('game-cost-status').textContent = error.message;
+  } finally { button.disabled = false; }
+});
+el('game-cost-review').addEventListener('click', () => openRoundReview(false));
+el('game-cost-sessions').addEventListener('click', () => openRoundReview(true));
 
 let finalsRequest = 0;
 async function refreshFinals() {
@@ -356,20 +477,33 @@ async function refreshFinals() {
 window.addEventListener('focus', () => { if (pagePath === '/investment') refreshFinals(); });
 
 function discloseCapture() {
-  const bound = !!el('round-run').value;
+  const bound = !!gameTarget || !!el('round-run').value;
   const steps = bound && review.steps;
   el('investment-disclosure').textContent = bound
-    ? 'The arena receives the chosen run, assignment, capture ID, ' +
-      (review.total.microdollars === null ? 'total USD' : '$' + (review.total.microdollars / 1e6).toFixed(9)) + ', coverage' +
-      (steps ? ' and ' + steps.length + ' cumulative UTC amounts.' : '.') +
-      ' Spend includes metered laptop-wide activity and selected earlier spend. Partial coverage includes only known costs. Transcripts stay local.'
+    ? (gameTarget ? 'Attaching sends ' + gameAmount(review.total) + ', coverage and the capture ID'
+      : 'The arena receives the chosen run, assignment, capture ID, ' +
+        (review.total.microdollars === null ? 'total USD' : '$' + (review.total.microdollars / 1e6).toFixed(9)) + ', coverage') +
+      (steps ? ' and ' + steps.length + ' cumulative UTC amounts' : '') +
+      (gameTarget ? ' to this game. The reviewed amount replaces its LLM fees.' +
+        (steps ? ' The UTC amounts show how spend accumulated during the run.' : '') : '.') +
+      (review.capture.sessionsOnly ? ' Includes only the sessions you selected. Transcripts stay local.'
+        : ' Spend includes metered laptop-wide activity and selected earlier spend. Partial coverage includes only known costs. Transcripts stay local.')
     : 'The hub receives the title, total USD and coverage.';
+  if (gameTarget) el('investment-disclosure').append(' After attaching, you can return to this game’s stats.');
   el('investment-series').hidden = !steps;
   el('investment-series').querySelector('pre').textContent = steps ? steps.map(s => s.at + '  $' + s.amount_usd).join('\n') : '';
 }
 el('round-run').addEventListener('change', discloseCapture);
 
 async function loadRunChoices() {
+  if (gameTarget) {
+    const select = el('round-run');
+    select.replaceChildren(new Option(gameTarget.label + ' · ' + gameTarget.run, gameTarget.run));
+    select.disabled = true;
+    el('investment-runs-status').textContent = '';
+    discloseCapture();
+    return;
+  }
   const select = el('round-run');
   select.replaceChildren(new Option('Hub round results only', ''));
   select.disabled = !!review.title;
@@ -403,26 +537,53 @@ function renderRoundAccount() {
   el('cancel-round').disabled = roundBusy;
 }
 
-async function openRoundReview() {
+async function openRoundReview(sessionsOnly = false) {
   clearTimeout(timer);
   const current = ++generation;
   roundBusy = true;
   el('capture-button').disabled = el('review-round').disabled = true;
   el('capture-status').textContent = 'Preparing round review…';
   try {
-    review = await request('/api/capture/review', false) ||
-      await request('/api/capture/review', true, { ids: [] });
-    renderCapture(review.capture);
+    review = sessionsOnly === true
+      ? await request('/api/game-cost/sessions', true, {run:gameTarget.run, ids:[]})
+      : await request('/api/capture/review', false) || await request('/api/capture/review', true, {ids:[]});
+    if (!review.capture.sessionsOnly) renderCapture(review.capture);
     el('capture-status').textContent = '';
     const account = await request('/api/uploads/status', false);
     roundEmail = account.email;
     await loadRunChoices();
     window.dispatchEvent(new Event('workspace-account-change'));
-    if (review.submitted) return;
+    if (review.submitted) {
+      if (gameTarget) el('game-cost-status').textContent = 'This capture has already been submitted. Choose sessions for this game if needed.';
+      return;
+    }
+    if (gameTarget && review.run && review.run !== gameTarget.run)
+      throw new Error('This capture is reserved for another game. Choose local sessions instead.');
+    el('round-review').classList.toggle('game-review', !!gameTarget);
+    el('round-run-field').hidden = !!gameTarget;
+    el('round-destination').hidden = !gameTarget;
+    if (gameTarget) {
+      const kind = gameTarget.scenario.startsWith('practice-') ? 'Practice' : 'Final';
+      el('round-destination').textContent = kind + ' · ' + gameTarget.label + ' · Game ID ' + gameTarget.run;
+      el('review-fields').tabIndex = 0;
+      el('review-fields').setAttribute('aria-label','Review details');
+      el('review-fields').setAttribute('role','region');
+    }
+    document.querySelector('label[for=round-title]').textContent = gameTarget ? 'Title for hub results' : 'Round title';
+    el('round-review-title').textContent = gameTarget ? 'Review game costs' : 'Review round submission';
+    el('confirm-round').textContent = gameTarget ? 'Attach cost to this game' : 'Confirm submission';
+    el('round-extras').querySelector('summary').textContent = review.capture.sessionsOnly ? 'Choose sessions' : 'Add session spend from before Start';
+    el('round-extras').querySelector('p').textContent = review.capture.sessionsOnly
+      ? 'Choose the sessions used for this game. Each includes its measured spend up to this review. Select workers separately.'
+      : 'Add each session’s own earlier spend. Select workers separately.';
     renderReview();
     el('round-review').showModal();
+    if (review.capture.sessionsOnly) {
+      el('round-extras').open = true;
+      refreshRoundPicker();
+    }
   } catch (error) {
-    el('capture-status').textContent = error.message;
+    el(gameTarget ? 'game-cost-status' : 'capture-status').textContent = error.message;
     try {
       renderCapture(await request('/api/capture', false));
       if (capture && !capture.finalized) timer = setTimeout(() => sample(current), 5000);
@@ -435,7 +596,10 @@ async function openRoundReview() {
 }
 
 el('review-round').addEventListener('click', openRoundReview);
-el('cancel-round').addEventListener('click', () => el('round-review').close());
+el('cancel-round').addEventListener('click', () => {
+  el('round-review').close();
+  if (gameTarget) el('game-cost-status').textContent = 'Review cancelled. Your cost stays on this laptop. You can review again or return to the arena.';
+});
 el('round-review').addEventListener('cancel', event => { if (roundBusy) event.preventDefault(); });
 el('round-login').addEventListener('submit', async event => {
   event.preventDefault();
@@ -467,14 +631,17 @@ el('confirm-round').addEventListener('click', async () => {
   roundBusy = true;
   renderRoundAccount();
   try {
-    review = await request('/api/capture/submit', true, { key: review.key, title: title.value, email: roundEmail,
-      ...(el('round-run').value ? { run: el('round-run').value, assignment: el('round-run').selectedOptions[0].dataset.assignment } : {}) });
+    const endpoint = review.capture.sessionsOnly ? '/api/game-cost/sessions/submit' : '/api/capture/submit';
+    review = await request(endpoint, true, { key: review.key, title: title.value, email: roundEmail,
+      ...(gameTarget ? {receipt:gameReceipt, run:gameTarget.run, assignment:gameTarget.assignment}
+        : el('round-run').value ? { run: el('round-run').value, assignment: el('round-run').selectedOptions[0].dataset.assignment } : {}) });
     el('round-review').close();
     el('capture-status').textContent = 'Round submitted to the hub.';
+    if (gameTarget) finishGameCost(review.submitted.stats_url);
   } catch (error) {
     el('round-review-status').textContent = error.message;
     try {
-      review = await request('/api/capture/review', false) || review;
+      if (!review.capture.sessionsOnly) review = await request('/api/capture/review', false) || review;
       roundEmail = (await request('/api/uploads/status', false)).email;
       await loadRunChoices();
       if (review.title) {

@@ -221,6 +221,16 @@ function createUploadHandler({listSessions, run, hubOrigin, scan, install = inst
       if (token && account?.token === token) account = preview = undefined;
       throw new UploadError(token ? 'Sign in with your hub email and password.' : 'Email or password is incorrect.', 401);
     }
+    if (!response.ok && (endpoint === '/api/investment/handoff' || body.receipt)) {
+      const errors = {
+        400: 'This game handoff is invalid. Open Provide LLM costs from the game again.',
+        403: 'This game is assigned to a different account. Sign out above and use the assigned participant’s account.',
+        404: 'Game or assignment not found for this account. Open the completed game again.',
+        409: 'A different cost is already attached or this capture was used for another game.',
+        410: 'This handoff expired. Return to game stats and open Provide LLM costs again.',
+      };
+      throw new UploadError(errors[response.status] || 'The game could not confirm this request. Try again.', response.status);
+    }
     if (!response.ok) throw new UploadError('The hub declined the request (HTTP ' + response.status + ').', 502);
     return response.status === 204 ? {} : response.json();
   }
@@ -318,6 +328,11 @@ function createUploadHandler({listSessions, run, hubOrigin, scan, install = inst
           try { await remote('/api/local/logout', {}, token); }
           catch (error) { if (error.status !== 401) throw error; }
         }
+      } else if (action === 'game-cost') {
+        result = await remote('/api/investment/handoff', {
+          receipt:body.receipt, ...(body.reopen === true ? {reopen:true} : {}),
+        }, current.token);
+        requireSameAccount();
       } else if (action === 'investment') {
         result = await remote('/api/investment/choices', {}, current.token);
       } else if (action === 'repository-status') {
@@ -530,7 +545,7 @@ function createUploadHandler({listSessions, run, hubOrigin, scan, install = inst
   handle.submitRound = ({key, ...payload}) => {
     const current = activeAccount();
     if (!current) throw new UploadError('Sign in with your hub email and password.', 401);
-    return remote(payload.assignment ? '/api/investment/captures' : '/api/rounds', payload, current.token, {'Idempotency-Key':key});
+    return remote(payload.assignment || payload.receipt ? '/api/investment/captures' : '/api/rounds', payload, current.token, {'Idempotency-Key':key});
   };
   return handle;
 }

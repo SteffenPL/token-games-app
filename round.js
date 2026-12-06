@@ -44,11 +44,11 @@ function createRoundReview({ meter, submitRound, accountEmail }) {
       const extras = await meter.preStart(selection, capture.startedAt);
       if (capture !== meter.state()) throw new RoundError('The active capture changed. Review it again.', 409);
 
-      const parts = [capture.result, ...extras];
+      const parts = capture.sessionsOnly ? extras : [capture.result, ...extras];
       const measured = parts.filter(part => part.microdollars !== null);
       const total = {
         microdollars: measured.length ? measured.reduce((sum, part) => sum + part.microdollars, 0) : null,
-        status: !measured.length ? 'unavailable' : parts.every(part => part.status === 'available') ? 'available' : 'partial',
+        status: !measured.length ? 'unavailable' : !capture.sessionsOnly && parts.every(part => part.status === 'available') ? 'available' : 'partial',
       };
       if (capture.result.decisions) {
         total.nanodollars = measured.length ? measured.reduce((sum, part) =>
@@ -66,7 +66,7 @@ function createRoundReview({ meter, submitRound, accountEmail }) {
     }
   }
 
-  async function submit({ key, title, email, assignment, run }) {
+  async function submit({ key, title, email, assignment, run, receipt }) {
     if (preparing || sending) throw new RoundError('Wait for the current round action.', 409);
     if (!state() || review.key !== key) throw new RoundError('Review the current round before submitting.', 409);
     if (review.total.microdollars === null) throw new RoundError('There is no metered amount to submit.');
@@ -85,21 +85,27 @@ function createRoundReview({ meter, submitRound, accountEmail }) {
       amount_usd: amountUsd,
       coverage: review.total.status === 'available' ? 'complete' : 'partial',
     };
-    if (assignment !== undefined || run !== undefined) {
+    const handoff = receipt !== undefined;
+    if (handoff && (typeof receipt !== 'string' || !receipt || receipt.length > 4096 ||
+        typeof run !== 'string' || !run)) throw new RoundError('Open this completed game from its stats page.');
+    if (handoff && assignment == null) {
+      payload.run = run;
+      if (state().steps) payload.steps = state().steps;
+    } else if (assignment !== undefined || run !== undefined) {
       if (typeof assignment !== 'string' || !assignment || typeof run !== 'string' || !run)
         throw new RoundError('Choose an assignment and completed run.');
       Object.assign(payload, {assignment, run});
       if (state().steps) payload.steps = state().steps;
     }
-    if (review.attempt && JSON.stringify(payload) !== JSON.stringify(review.attempt.payload)) {
+    if (review.attempt && (review.attempt.handoff !== handoff || JSON.stringify(payload) !== JSON.stringify(review.attempt.payload))) {
       throw new RoundError('Retry with the original title and run selection.', 409);
     }
     if (review.submitted) return state();
     const current = review;
-    current.attempt ??= { email, payload };
+    current.attempt ??= { email, payload, handoff };
     sending = true;
     try {
-      current.submitted = await submitRound(current.attempt.payload);
+      current.submitted = await submitRound(handoff ? {...current.attempt.payload, receipt} : current.attempt.payload);
       return state();
     } finally {
       sending = false;
@@ -109,4 +115,13 @@ function createRoundReview({ meter, submitRound, accountEmail }) {
   return { state, start, prepare, submit };
 }
 
-module.exports = { createRoundReview, RoundError };
+// A participant who did not start the meter can explicitly select earlier sessions.
+// Keep this review separate so it never stops or overwrites an active laptop capture.
+function createSessionReview({preStart, submitRound, accountEmail, now = () => new Date()}) {
+  const cutoff = now().toISOString();
+  const capture = {sessionsOnly:true, startedAt:cutoff, stoppedAt:cutoff, finalized:true, result:{}};
+  return createRoundReview({meter:{state:() => capture, stop:() => capture, sample:async () => {}, preStart},
+    submitRound, accountEmail});
+}
+
+module.exports = { createRoundReview, createSessionReview, RoundError };

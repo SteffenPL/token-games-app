@@ -23,11 +23,27 @@ summary {cursor:pointer}
 dialog { max-width:min(42rem, calc(100% - 2rem)); width:100%; background:#f5f2ea; color:inherit; border:1px solid #716e65; padding:clamp(1rem,4vw,2rem) }
 dialog::backdrop { background:#22282299 }
 dialog h2 { margin-top:0 }
+dialog.game-review[open] {display:flex;flex-direction:column;max-height:90vh;max-height:90dvh;overflow:hidden}
+.game-review #review-fields {overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;padding:0 .6rem 0 0;min-height:0}
+.game-review #review-actions {flex:none;border-top:1px solid var(--rule);padding-top:.75rem;gap:.45rem}
+.game-review #review-actions button {min-height:44px}
+#session-cost-confirmation {padding:.6rem 0 .2rem;margin:0;font-size:.9rem;overflow-wrap:anywhere}
+#session-cost-confirmation strong,#session-cost-confirmation span {display:block}
+#session-cost-confirmation strong {color:var(--forest);font-size:1rem}
+.game-review #round-destination {overflow-wrap:anywhere;color:var(--forest)}
+.game-review #round-review-total {font-weight:700;font-size:1.12rem}
 #round-session-picker { max-height:12rem; overflow:auto; overflow-wrap:anywhere }
 #round-session-picker label { padding:.25rem }
 #round-session-picker input { display:inline; width:auto; margin:0 .5rem 0 0 }
 #round-arithmetic button { background:transparent; color:#374f35; padding:.25rem .5rem; text-decoration:underline }
 #round-dates, #session-dates {margin:.75rem 0}
+.game-cost {max-width:52rem}
+.game-cost .act-label {text-transform:uppercase;font-size:.78rem;letter-spacing:.08em;color:var(--forest);font-weight:700}
+#game-cost-id {overflow-wrap:anywhere;font-variant-numeric:tabular-nums;color:var(--muted)}
+.game-cost-actions {display:flex;align-items:center;flex-wrap:wrap;gap:.7rem}
+.game-cost-actions button {min-height:44px}
+@media(max-width:40rem){.game-cost-actions{align-items:stretch;flex-direction:column}.game-cost-actions a{text-align:center}}
+
 .field-row select {font:inherit;padding:.7rem;background:#fffdf7;border:1px solid #716e65}
 </style>
 <script defer src="/session-dates.js"></script>
@@ -59,6 +75,19 @@ dialog h2 { margin-top:0 }
 <div class="field-row"><label for="foundry-tokens"><a data-play="1" href="https://investment-game.exe.xyz/?play=1&amp;mode=agent">First final</a></label><textarea id="foundry-tokens" readonly rows="3"></textarea></div>
 <div class="field-row"><label for="orchard-tokens"><a data-play="2" href="https://investment-game.exe.xyz/?play=2&amp;mode=agent">Second final</a></label><textarea id="orchard-tokens" readonly rows="3"></textarea></div>
 <p id="investment-status" role="status"></p><p><a href="/#round">Capture laptop spend</a></p></section>
+<section data-page="/game-cost" hidden class="feature game-cost">
+<p class="act-label">Investment Game</p>
+<h2 id="game-cost-target">Completed game</h2>
+<p id="game-cost-id"></p>
+<p id="game-cost-status" role="status">Opening the game…</p>
+<div class="game-cost-actions">
+<a class="button" id="game-cost-login" href="/login?next=%2Fgame-cost" hidden>Sign in on this laptop</a>
+<button type="button" id="game-cost-review" hidden>Review laptop capture</button>
+<button type="button" id="game-cost-sessions" class="secondary" hidden>Choose local sessions</button>
+<a class="bridge" id="game-cost-back" hidden>Back to game without attaching</a>
+<button type="button" id="game-cost-reopen" hidden>Open game stats</button>
+<a class="button" id="game-cost-stats" hidden>Back to game stats</a>
+</div></section>
 <section data-page="/round" hidden class="feature" aria-labelledby="capture-heading">
 <div class="row"><h2 id="capture-heading">Round spend</h2>
 <div>
@@ -93,6 +122,8 @@ dialog h2 { margin-top:0 }
 </main>
 <dialog id="round-review" aria-labelledby="round-review-title">
 <h2 id="round-review-title">Review round submission</h2>
+<div id="review-fields">
+<p id="round-destination" hidden></p>
 <div class="field-row">
 <label for="round-title">Round title</label>
 <input id="round-title" maxlength="512" required>
@@ -108,7 +139,7 @@ dialog h2 { margin-top:0 }
 </details>
 <ul id="round-arithmetic"></ul>
 <p id="round-review-total"></p>
-<div class="field-row"><label for="round-run">Submit to</label><select id="round-run"><option value="">Hub round results only</option></select></div>
+<div class="field-row" id="round-run-field"><label for="round-run">Submit to</label><select id="round-run"><option value="">Hub round results only</option></select></div>
 <p id="investment-runs-status"></p><p id="investment-disclosure"></p>
 <details id="investment-series" hidden><summary>Review UTC amounts</summary><pre></pre></details>
 <p id="round-account"></p>
@@ -124,7 +155,9 @@ dialog h2 { margin-top:0 }
 <button type="submit">Sign in</button>
 </form>
 <p class="status" id="round-review-status" role="status"></p>
-<div class="row">
+</div>
+<p id="session-cost-confirmation" hidden><strong id="session-confirm-total"></strong><span id="session-confirm-destination"></span>Attaching replaces this game’s LLM fees. Transcripts stay local.</p>
+<div class="row" id="review-actions">
 <button type="button" id="cancel-round">Cancel</button>
 <button type="button" id="confirm-round" disabled>Confirm submission</button>
 </div>

@@ -4,7 +4,7 @@ const path = require('node:path');
 const { registerLocalApp, unregisterLocalApp } = require('./local-runtime');
 const { createMeter, daemonConnection, listSessions, run, syncLocal } = require('./meter');
 const { createUploadHandler, readBody } = require('./upload');
-const { createRoundReview } = require('./round');
+const { createRoundReview, createSessionReview } = require('./round');
 
 const { renderLocalPage } = require('./navigation-shell');
 const { createSetup } = require('./status');
@@ -28,6 +28,9 @@ const uploads = createUploadHandler({ run: readAgentsView, hubOrigin, listSessio
 const rounds = createRoundReview({
   meter, submitRound: payload => uploads.submitRound(payload), accountEmail: () => uploads.accountEmail(),
 });
+let earlierSessions;
+let earlierRun;
+const sessionCosts = createMeter(readAgentsView);
 let registeredPort;
 
 function json(response, code, value) {
@@ -35,7 +38,7 @@ function json(response, code, value) {
   response.end(JSON.stringify(value));
 }
 
-const files = { '/shell.css': 'shell.css', '/navigation.js': 'navigation.js', '/': 'index.html', '/index.html': 'index.html', '/setup': 'index.html', '/sessions': 'index.html', '/meter-ui.js': 'meter-ui.js', '/session-dates.js': 'session-dates.js' };
+const files = { '/shell.css': 'shell.css', '/navigation.js': 'navigation.js', '/': 'index.html', '/index.html': 'index.html', '/game-cost': 'index.html', '/setup': 'index.html', '/sessions': 'index.html', '/meter-ui.js': 'meter-ui.js', '/session-dates.js': 'session-dates.js' };
 const actions = new Map([
   ['/api/status', () => setup.begin('check')], ['/api/setup/start', () => setup.begin('start')],
   ['/api/setup/stop', () => setup.begin('stop')], ['/api/setup/install', () => setup.begin('install')], ['/api/sessions/refresh', meter.refresh], ['/api/capture/start', rounds.start],
@@ -68,6 +71,24 @@ const server = http.createServer(async (request, response) => {
     if (request.method === 'GET' && request.url === '/api/capture/review') return json(response, 200, rounds.state());
     if (request.method === 'POST' && request.url === '/api/capture/review') {
       return json(response, 200, await rounds.prepare((await readBody(request)).ids));
+    }
+    if (request.method === 'POST' && request.url === '/api/game-cost/sessions') {
+      const {run, key, ids} = await readBody(request);
+      if (typeof run !== 'string' || !run || run.length > 200) return json(response, 400, {error:'Open game stats again.'});
+      if (key && (run !== earlierRun || key !== earlierSessions?.state()?.key))
+        return json(response, 409, {error:'The selected-session review changed. Reopen the review.'});
+      if (run !== earlierRun) {
+        earlierRun = run;
+        earlierSessions = createSessionReview({preStart:sessionCosts.preStart,
+          submitRound:payload => uploads.submitRound(payload), accountEmail:() => uploads.accountEmail()});
+      }
+      return json(response, 200, await earlierSessions.prepare(ids));
+    }
+    if (request.method === 'POST' && request.url === '/api/game-cost/sessions/submit') {
+      const body = await readBody(request);
+      if (!earlierSessions || !body.receipt || body.run !== earlierRun)
+        return json(response, 409, {error:'Review the sessions for this game again.'});
+      return json(response, 200, await earlierSessions.submit(body));
     }
     if (request.method === 'POST' && request.url === '/api/capture/submit') {
       return json(response, 200, await rounds.submit(await readBody(request)));

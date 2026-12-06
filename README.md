@@ -92,3 +92,11 @@ For a CLI or orchestrator, sign in on the running laptop app. Set `TOKEN_GAMES_A
 Show the review document to the attendee. After their confirmation, run the following. Retry the identical document after a connection failure.
 
     tg investment submit --confirm < reviewed.json
+
+### Attach costs after a game
+
+On the laptop you used to play, choose **Provide LLM costs** on the completed training or final attempt. Open the local cost review and sign in with your workshop account. A final requires the account that owns the scenario assignment. The review identifies the attempt by its Game ID.
+
+Review the laptop capture, or select the sessions used for this attempt if you did not start a capture. Selected-session costs are a partial estimate and can include work outside the game. Check the amount, coverage and any timed breakdown before attaching. Only the reviewed cost data goes to the arena; this action does not upload sessions. After confirmation, **Back to game stats** opens that attempt’s statistics.
+
+If the handoff expires, start again from the completed game. If the local app is on another port, use the port printed by its launcher. If your running app predates the game-cost page, finish any active capture you need before restarting it with the current installer.
