@@ -6,8 +6,8 @@ const models = require('./systemone-models.json');
 const ENDPOINT = 'https://gw.lunaroute.com/v1/systemone';
 const UNKNOWN_OUTCOME = 'LunaRoute request outcome is unknown. Check provider usage before submitting again.';
 const MAX_BODY_MIB = 12;
-function modelLine({ id, description, shape }) {
-  return `  ${id} (${shape})  ${description}`;
+function modelLine({ id, description, shape, maker }) {
+  return `  ${id} (${shape})  ${maker} — ${description}`;
 }
 const pricedModelList = models.map((model) => {
   const { inputNanodollars } = model;

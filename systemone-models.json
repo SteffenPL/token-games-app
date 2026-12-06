@@ -4,27 +4,31 @@
     "name": "Clairic Flash",
     "description": "Extract typed fields such as dates and amounts from text, images, or PDFs.",
     "shape": "fields",
-    "inputNanodollars": null
+    "inputNanodollars": null,
+    "maker": "Cloudflare"
   },
   {
     "id": "clef-flash",
     "name": "Clef Flash",
     "description": "Route requests, choose labels, or score against a rubric.",
     "shape": "questions",
-    "inputNanodollars": 38
+    "inputNanodollars": 38,
+    "maker": "Cloudflare"
   },
   {
     "id": "djev",
     "name": "Djev",
     "description": "Answer structured questions about text or an image.",
     "shape": "questions",
-    "inputNanodollars": 35
+    "inputNanodollars": 35,
+    "maker": "David Villalón"
   },
   {
     "id": "pplx-decider-v1.3",
     "name": "Perplexity Decider v1.3",
     "description": "Classify or filter items against your own criteria.",
     "shape": "questions",
-    "inputNanodollars": null
+    "inputNanodollars": null,
+    "maker": "Perplexity"
   }
 ]
