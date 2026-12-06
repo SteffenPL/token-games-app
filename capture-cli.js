@@ -52,6 +52,12 @@ function formatUsage(capture) {
   return `Capture stopped · estimate ${status}`;
 }
 
+async function changeCapture(command, post) {
+  const capture = await post('capture/' + command);
+  const sampled = await post('capture/sample');
+  return {capture, sampled};
+}
+
 async function runCapture(argv, {
   output = process.stdout,
   errors = process.stderr,
@@ -75,15 +81,9 @@ async function runCapture(argv, {
     return 1;
   }
   try {
-    if (argv[0] === 'start') {
-      const capture = await request(origin, '/api/capture/start', { method: 'POST', fetchRequest });
-      await request(origin, '/api/capture/sample', { method: 'POST', fetchRequest });
-      output.write(`Capture started at ${capture.startedAt}.\n`);
-      return 0;
-    }
-    await request(origin, '/api/capture/stop', { method: 'POST', fetchRequest });
-    const capture = await request(origin, '/api/capture/sample', { method: 'POST', fetchRequest });
-    output.write(formatUsage(capture) + '\n');
+    const {capture, sampled} = await changeCapture(argv[0], route =>
+      request(origin, '/api/' + route, {method:'POST', fetchRequest}));
+    output.write(argv[0] === 'start' ? `Capture started at ${capture.startedAt}.\n` : formatUsage(sampled) + '\n');
     return 0;
   } catch (error) {
     errors.write(error.message + '\n');
@@ -91,4 +91,4 @@ async function runCapture(argv, {
   }
 }
 
-module.exports = { formatUsage, help, runCapture };
+module.exports = { changeCapture, formatUsage, help, runCapture };

@@ -85,8 +85,8 @@ Open Investment Challenge for practice markets and your private final tokens. Af
 
 For a CLI or orchestrator, sign in on the running laptop app. Set `TOKEN_GAMES_APP_URL` to its printed loopback origin if it uses a port other than 4173. Use the same app for each command.
 
-    tg investment start
-    tg investment stop
+    tg capture start
+    tg capture stop
     tg investment runs
     tg investment review ASSIGNMENT RUN "Final round" > reviewed.json
 
@@ -103,7 +103,7 @@ Review the laptop capture, or select the sessions used for this attempt if you d
 If the handoff expires, start again from the completed game. If the local app is on another port, use the port printed by its launcher. If your running app predates the game-cost page, finish any active capture you need before restarting it with the current installer.
 
 
-From **Play Investment Game**, choose an agent market, start the game, then click **Start capture** before handing the prompt to your agent. Keep the local game tab open. It shows live laptop spend and a table of settled rounds. When the arena settles round 20, the laptop stops the capture and displays its cost review in the game. Timestamped usage is matched to the arena’s settlement times. If you already ran `tg investment start`, choose **Use running laptop capture**. Confirm to attach the measured amount. Direct arena play also supports manual cost entry.
+From **Play Investment Game**, choose an agent market, start the game, then click **Start capture** before handing the prompt to your agent. Keep the local game tab open. It shows live laptop spend and a table of settled rounds. When the arena settles round 20, the laptop stops the capture and displays its cost review in the game. Timestamped usage is matched to the arena’s settlement times. If you already ran `tg capture start`, choose **Use running laptop capture**. Confirm to attach the measured amount. Direct arena play also supports manual cost entry.
 
 The participant UI in `valley/` is bundled with the laptop app. The player API forwards market requests to the hosted arena, where credentials, decisions and scores are validated. The CLI and the game use the same local meter.
 

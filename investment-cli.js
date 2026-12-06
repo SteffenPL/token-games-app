@@ -1,6 +1,9 @@
 'use strict';
 
-const usage = `tg investment start | stop | runs
+const {changeCapture} = require('./capture-cli');
+
+const usage = `tg capture start | stop
+tg investment runs
 tg capture submit --game GAME_ID
 tg investment review ASSIGNMENT RUN TITLE
 tg investment submit --confirm < reviewed.json
@@ -50,8 +53,8 @@ async function runInvestment(args, {input = process.stdin, output = process.stdo
     if (args.length === 3 && command === 'submit' && assignment === '--game') {
       result = await require('./submit-game').submitGame(run, {api, env, fetchRequest});
     } else if (args.length === 1 && ['start', 'stop'].includes(command)) {
-      await api('capture/' + command, {});
-      const capture = await api('capture/sample', {});
+      // Older agents consume the JSON response from these compatibility aliases.
+      const {sampled: capture} = await changeCapture(command, route => api(route, {}));
       result = {started_at: capture.startedAt, stopped_at: capture.stoppedAt, result: capture.result};
     } else if (args.length === 1 && command === 'runs') {
       const choices = await api('uploads/investment', {});
