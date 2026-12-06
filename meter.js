@@ -485,7 +485,7 @@ function createMeter(read = run, now = () => new Date(), sync = () => syncLocal(
         const pages = reportPages(report, read);
         cost = roundCost(report);
         cost = await windowCost(cost, report, pages, read, current.startedAt, end, windowEvidence);
-        if (stoppedAt) {
+        if (stoppedAt || current.arenaRun) {
           identities = await captureIdentities(report, pages, read, Date.parse(current.startedAt), Date.parse(end));
         }
       } catch (error) {
@@ -504,7 +504,8 @@ function createMeter(read = run, now = () => new Date(), sync = () => syncLocal(
         capturedIdentities = identities;
         current.result = { ...captureCost(cost, decisions), asOf: end };
         current.finalized = !!current.stoppedAt;
-        if (stoppedAt && identities?.amounts && !identities.incomplete.size && current.result.status === 'available') {
+        if (current.arenaRun) delete current.steps;
+        if (identities?.amounts && !identities.incomplete.size && current.result.status === 'available') {
           for (const [at, micro] of identities.amounts) {
             receiptAmounts.set(at, (receiptAmounts.get(at) || 0) + micro * 1000);
           }

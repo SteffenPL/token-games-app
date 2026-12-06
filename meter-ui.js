@@ -463,12 +463,6 @@ el('game-cost-reopen').addEventListener('click', async event => {
 el('game-cost-review').addEventListener('click', () => openRoundReview(false));
 el('game-cost-sessions').addEventListener('click', () => openRoundReview(true));
 
-for (const link of document.querySelectorAll('[data-play]')) {
-  const url = new URL(link.href);
-  url.hash = 'workspace-port=' + location.port;
-  link.href = url.href;
-}
-
 let finalsRequest = 0;
 async function refreshFinals() {
   const serial = ++finalsRequest;

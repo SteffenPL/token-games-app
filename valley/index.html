@@ -1,0 +1,314 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#183f37" />
+    <meta name="hub-cost-handoff-url" content="https://token-games.exe.xyz/investment/costs" />
+    <title>Valley Market · Investment Game</title>
+    <link rel="stylesheet" href="/valley/game.css" />
+    <script defer src="/valley/money.js"></script>
+    <script defer src="/valley/fee-preview.js"></script>
+    <script defer src="/valley/local.js"></script>
+    <script defer src="/valley/game.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="wrap nav">
+        <a href="/investment-game" class="brand"
+          ><i class="mount" aria-hidden="true">▲</i> Valley Market</a
+        >
+        <nav>
+          <a href="/">Token Games</a>
+          <a href="https://github.com/SteffenPL/investment-game-participants"
+            >Agent guide ↗</a
+          ><a href="https://investment-game.exe.xyz/pricing">Pricing</a>
+        </nav>
+      </div>
+    </header>
+    <main>
+      <section id="lobby">
+        <div class="hero">
+          <div class="wrap herotext">
+            <p class="eyebrow"><i class="light"></i> Bhutan market arcade</p>
+            <h1>Your first<br /><em>dollar</em></h1>
+            <p>
+              Start either open training market with a coding agent, or play it
+              yourself. Twenty rounds at the market. Read the gossip for free.
+              Every $0.01 of LLM spend counts as $0.10 in game fees.
+            </p>
+            <a href="#markets" class="creamBtn">Choose an agent market ↓</a>
+          </div>
+        </div>
+        <div class="wrap selection" id="markets">
+          <div class="heading">
+            <h2>Choose your market</h2>
+            <span class="mono">20 rounds · $1.00 start</span>
+          </div>
+          <p id="lobbyError" class="error" role="alert"></p>
+          <div class="cards">
+            <article class="card fish trainingCard">
+              <span class="art"><canvas data-sprite="fish"></canvas></span>
+              <div class="cardbody">
+                <small>Open training</small>
+                <strong>The Fish Market</strong>
+                <span>Fish boxes, dock gossip, and one very optimistic gull.</span>
+              </div>
+              <div class="cardActions">
+                <button class="primary" data-agent-key="practice-harbor">Play with an agent →</button>
+                <a class="manualLink" href="/investment-game?play=practice-harbor">Play manually</a>
+              </div>
+            </article>
+            <article class="card grill trainingCard">
+              <span class="art"><canvas data-sprite="grill"></canvas></span>
+              <div class="cardbody">
+                <small>Open training</small>
+                <strong>The Great Grill-Off</strong>
+                <span>Five sizzling stalls compete for the same lunch crowd.</span>
+              </div>
+              <div class="cardActions">
+                <button class="primary" data-agent-key="practice-grid">Play with an agent →</button>
+                <a class="manualLink" href="/investment-game?play=practice-grid">Play manually</a>
+              </div>
+            </article>
+            <button class="card final one" data-key="1">
+              <span class="art"><canvas data-sprite="lock"></canvas></span
+              ><span class="cardbody"
+                ><small>Token required</small><strong>First final</strong
+                ><span>A sealed market for your team's first scored run.</span
+                ><b>Unlock final →</b></span
+              >
+            </button>
+            <button class="card final two" data-key="2">
+              <span class="art"><canvas data-sprite="lock"></canvas></span
+              ><span class="cardbody"
+                ><small>Token required</small><strong>Second final</strong
+                ><span
+                  >A fresh portfolio for your team's second scored run.</span
+                ><b>Unlock final →</b></span
+              >
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <section id="game" hidden>
+        <div class="scene">
+          <div class="wrap sceneContent">
+            <button class="plain lightText" id="back">← All markets</button>
+            <div>
+              <p class="eyebrow" id="mode"></p>
+              <h1 id="marketTitle"></h1>
+              <button class="creamBtn" id="boardJump">
+                Read the bulletin board ↓
+              </button>
+            </div>
+            <button id="hotspot" class="hotspot" hidden>
+              <span aria-hidden="true">✦</span>
+              <span id="spotLabel">Stall news</span>
+            </button>
+          </div>
+        </div>
+        <section id="agentStart" class="wrap agentStartPanel" hidden>
+          <div class="agentStartCard">
+            <p class="eyebrow">Agent mode</p>
+            <h2>Start agent game</h2>
+            <p id="agentStartDescription"></p>
+            <button id="startAgentGame" class="primary">Start agent game</button>
+            <p id="agentStartError" class="error" role="alert"></p>
+          </div>
+        </section>
+        <div id="playwrap" class="wrap playwrap">
+          <div class="ledger">
+            <div>
+              <small id="roundLabel">Round</small><strong id="round"></strong>
+            </div>
+            <div><small>Net wealth</small><strong id="wealth"></strong></div>
+            <div><small>Cash</small><strong id="cash"></strong></div>
+            <div><small>Model fees</small><strong id="fees"></strong></div>
+          </div>
+          <a id="watchRun" hidden>Watch your round-by-round replay →</a>
+          <p id="gameStatus" aria-live="polite"></p>
+          <section id="agentRun" class="agentRun" hidden>
+            <div class="agentRunProgress">
+              <p class="eyebrow" id="attemptLabel"></p>
+              <h2>Agent run progress</h2>
+              <p id="liveCost" class="mono" hidden></p>
+              <button type="button" id="startCapture" class="primary" hidden>Start capture</button>
+              <p id="laptopStatus" role="status"></p>
+              <section id="localReview" hidden>
+                <h3>Review laptop cost</h3><p id="reviewSummary"></p>
+                <details id="reviewSteps"><summary>Timed USD amounts</summary><pre></pre></details>
+                <button type="button" id="attachCost" class="primary">Confirm and attach cost</button>
+                <a href="/login" target="_blank" rel="noopener" id="loginCost" hidden>Sign in on this laptop</a>
+              </section>
+              <p id="agentStatus" aria-live="polite"></p>
+              <progress id="agentProgress" max="20" value="0"></progress>
+              <p class="mono" id="agentRound"></p>
+              <p id="agentHoldings"></p>
+              <a id="showStatistics" class="primary" hidden target="_blank" rel="noreferrer">Show statistics →</a>
+              <button id="newAttempt" class="plain">Start another attempt</button>
+              <form class="costCapture" id="costCapture" hidden>
+                <p class="eyebrow">Before statistics</p>
+                <h3>Provide LLM costs</h3>
+                <p>
+                  Submit the full cost for this run once. A saved cost replaces
+                  the arena estimate; it is never added on top.
+                </p>
+                <fieldset class="costChoices">
+                  <legend>How will you provide costs?</legend>
+                  <label><input type="radio" name="costMode" value="total" checked /> Total USD</label>
+                  <label><input type="radio" name="costMode" value="per_round" /> Per-round USD</label>
+                </fieldset>
+                <label class="totalCostField" for="totalCostUSD">
+                  Total LLM cost (USD)
+                  <input id="totalCostUSD" inputmode="decimal" autocomplete="off" placeholder="0.00" />
+                </label>
+                <div id="roundCostFields" class="roundCostFields" hidden>
+                  <p>Enter the full USD cost settled in each round. Use 0 when there was no cost.</p>
+                  <div id="roundCostGrid" class="roundCostGrid"></div>
+                </div>
+                <button type="button" class="primary" id="saveCosts">Save costs and show statistics</button>
+                <p class="handoffDisclosure" id="handoffDisclosure" hidden>
+                  Token Games receives this run’s ID, market, attempt and a
+                  short-lived receipt. Prompts and transcripts stay here.
+                </p>
+                <button type="button" class="primary" id="tokenGamesCost" hidden>Provide actual costs in Token Games</button>
+                <p id="costStatus" class="error" role="status" aria-live="polite"></p>
+              </form>
+            </div>
+            <div class="agentHandoff">
+              <label for="gameId">Game ID <small>Identifier only</small></label>
+              <div class="copyRow">
+                <input id="gameId" readonly />
+                <button class="plain" id="copyGameId">Copy ID</button>
+              </div>
+              <label for="agentInstructions">Instructions for your coding agent</label>
+              <textarea id="agentInstructions" readonly rows="12"></textarea>
+              <button class="plain" id="copyInstructions">Copy instructions</button>
+              <p class="boardHint">Keep scenario credentials in your agent’s environment. The Game ID does not grant access.</p>
+            </div>
+          </section>
+          <section id="roundHistory" hidden style="overflow-x:auto">
+            <h2>Round statistics</h2>
+            <table style="width:100%;text-align:right;font-variant-numeric:tabular-nums">
+              <thead><tr><th>Round</th><th>Trades</th><th>Cash</th><th>Gross wealth</th><th>Net wealth</th><th>Measured LLM cost</th></tr></thead>
+              <tbody id="roundRows"></tbody>
+            </table>
+            <p id="costTiming">Per-round costs appear when timestamped laptop usage is available.</p>
+          </section>
+          <div class="columns">
+            <section class="board" id="board">
+              <div class="boardHead">
+                <span class="pin"></span>
+                <h2>News bulletin board</h2>
+              </div>
+              <p class="boardHint">Scan the free titles for a venue and filing desk. Open a document to check the product and what happened.</p>
+              <div id="notes"></div>
+              <div id="newsPages" hidden>
+                <button id="olderNotes" class="plain">← Previous</button>
+                <span id="pageCount"></span>
+                <button id="moreNotes" class="plain">More news →</button>
+              </div>
+            </section>
+            <section class="ticket">
+              <h2>Your trading desk</h2>
+              <p class="boardHint">
+                Buy a fraction of any share. A 25% target invests a quarter of
+                your portfolio.
+              </p>
+              <details>
+                <summary>How this market works</summary>
+                <p id="mandate"></p>
+              </details>
+              <div class="opts">
+                <label
+                  ><input type="radio" name="move" value="hold" checked /> Hold
+                  shares</label
+                ><label
+                  ><input type="radio" name="move" value="allocate" /> Set
+                  targets</label
+                >
+              </div>
+              <table class="tradeTable">
+                <thead>
+                  <tr>
+                    <th>Stall</th>
+                    <th>Price</th>
+                    <th>Shares held</th>
+                    <th class="target" hidden>Target %</th>
+                  </tr>
+                </thead>
+                <tbody id="positions"></tbody>
+              </table>
+              <p id="balance" class="mono" aria-live="polite"></p>
+              <div class="cost-entry" id="manualCost">
+                <label for="costUSD"
+                  >Real model cost this round (USD, optional)</label
+                >
+                <input
+                  id="costUSD"
+                  inputmode="decimal"
+                  placeholder="0.00"
+                  autocomplete="off"
+                  aria-describedby="costHint"
+                />
+                <small id="costHint"
+                  >Enter outside model spend once. Arena-metered calls are
+                  already counted. The fee applies when you advance.</small
+                >
+                <output
+                  id="feePreview"
+                  for="costUSD"
+                  aria-live="polite"
+                ></output>
+              </div>
+              <button id="advance" class="primary">Next round →</button
+              ><button id="restart" class="plain">↻ Restart training</button>
+              <button id="switchToken" class="plain" hidden>Use another final token</button>
+              <p id="actionError" class="error" role="alert"></p>
+            </section>
+          </div>
+        </div>
+      </section>
+    </main>
+    <dialog id="reader">
+      <button class="close" aria-label="Close">×</button>
+      <p class="eyebrow" id="source"></p>
+      <h2 id="docTitle"></h2>
+      <div id="doc"></div>
+    </dialog>
+    <dialog id="gate">
+      <button class="close" aria-label="Close">×</button>
+      <p class="eyebrow">Tournament entry</p>
+      <h2 id="gateTitle"></h2>
+      <p>
+        Enter the token assigned to this final. It resumes the latest run. For a
+        Token Games final in agent mode, you can start another attempt with the
+        same assigned token.
+      </p>
+      <form id="unlock">
+        <label
+          >Scenario token<input
+            id="token"
+            type="password"
+            autocomplete="off"
+            required /></label
+        ><button class="primary">Enter final →</button>
+        <p class="error" id="gateError" role="alert"></p>
+      </form>
+    </dialog>
+    <dialog id="resetDialog">
+      <h2>Restart this market?</h2>
+      <p>
+        Return to round 1 with $1.00 in cash. This replaces your current
+        training run in this tab.
+      </p>
+      <button class="primary" id="confirmReset">Restart training</button
+      ><button class="plain close">Keep playing</button>
+    </dialog>
+    <footer class="wrap">
+      Valley Market <a href="https://investment-game.exe.xyz/admin">Organizer submissions</a>
+    </footer>
+  </body>
+</html>

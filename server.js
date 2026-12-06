@@ -6,6 +6,7 @@ const { createMeter, daemonConnection, listSessions, run, syncLocal } = require(
 const { createUploadHandler, readBody } = require('./upload');
 const { createRoundReview, createSessionReview } = require('./round');
 
+const {arenaReading, gameWorkspace} = require('./game-workspace');
 const { renderLocalPage } = require('./navigation-shell');
 const { createSetup } = require('./status');
 const setup = createSetup();
@@ -60,6 +61,7 @@ const server = http.createServer(async (request, response) => {
     return json(response, 403, { error: 'Use the workspace to perform this action.' });
   }
   try {
+    if (await gameWorkspace(request,response)) return;
     if (request.method === 'GET' && Object.hasOwn(files, request.url)) {
       const file = files[request.url];
       const content = await fs.promises.readFile(path.join(__dirname, file));
@@ -67,12 +69,16 @@ const server = http.createServer(async (request, response) => {
       return response.end(file.endsWith('.html') ? await renderLocalPage(content, uploads.configuredOrigin()) : content);
     }
     if (request.method === 'GET' && request.url === '/api/status') return json(response, 200, setup.snapshot());
-    if (request.method === 'POST' && ['/api/arena/start', '/api/arena/finish'].includes(request.url)) {
-      const {run} = await readBody(request);
+    if (request.method === 'POST' && ['/api/arena/start', '/api/arena/sample', '/api/arena/finish'].includes(request.url)) {
+      const {run,cutoffs,startedAt} = await readBody(request);
       if (typeof run !== 'string' || !/^[0-9a-f]{32}$/.test(run)) return json(response, 400, {error:'Invalid game ID.'});
       const current = meter.state();
       if (request.url.endsWith('/start')) {
         if (current?.arenaRun === run) return json(response, 200, {startedAt:current.startedAt});
+        if (current && !current.arenaRun && !current.stoppedAt && startedAt === current.startedAt) {
+          current.arenaRun = run;
+          return json(response, 200, {startedAt:current.startedAt});
+        }
         if (current && (!current.finalized || (current.arenaRun && !rounds.state()?.submitted)))
           return json(response, 409, {error:'Finish the current laptop capture before starting another game.'});
         const capture = rounds.start();
@@ -80,8 +86,13 @@ const server = http.createServer(async (request, response) => {
         return json(response, 200, {startedAt:capture.startedAt});
       }
       if (current?.arenaRun !== run) return json(response, 409, {error:'This game does not own the current capture.'});
+      if (request.url.endsWith('/sample')) {
+        const sampled = await meter.sample();
+        if (sampled !== current || meter.state() !== current) return json(response, 409, {error:'The capture changed.'});
+        return json(response, 200, arenaReading(sampled, cutoffs));
+      }
       const review = await rounds.prepare([]);
-      return json(response, 200, {key:review.key});
+      return json(response, 200, {key:review.key, ...arenaReading(current, cutoffs)});
     }
     if (request.method === 'GET' && request.url === '/api/capture') return json(response, 200, meter.state());
     if (request.method === 'GET' && request.url === '/api/capture/review') return json(response, 200, rounds.state());

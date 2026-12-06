@@ -6,8 +6,8 @@
 const arena = 'https://investment-game.exe.xyz';
 const run = location.hash.slice(1);
 const statusLine = document.getElementById('status');
-async function action(name) {
-  const response = await fetch('/api/arena/' + name, {method:'POST', headers:{'Content-Type':'application/json'},body:JSON.stringify({run})});
+async function action(name,cutoffs) {
+  const response = await fetch('/api/arena/' + name, {method:'POST', headers:{'Content-Type':'application/json'},body:JSON.stringify({run,cutoffs})});
   const data = await response.json();
   if (!response.ok) throw new Error(data.error);
   return data;
@@ -22,17 +22,20 @@ window.addEventListener('message', async event => {
       await action('start');
       statusLine.textContent = 'Capturing laptop usage. Return to the game and keep this tab open for cost review.';
       reply('capture-active');
+    } else if (event.data.type === 'capture-sample') {
+      reply('capture-reading',await action('sample',event.data.cutoffs));
     } else if (event.data.type === 'capture-finish') {
-      const review = await action('finish');
+      const review = await action('finish',event.data.cutoffs);
       sessionStorage.setItem('arena-review',JSON.stringify({run,key:review.key}));
-      reply('capture-stopped');
+      reply('capture-stopped',{microdollars:review.microdollars,coverage:review.coverage,roundUsd:review.roundUsd});
     } else if (event.data.type === 'capture-review' && typeof event.data.receipt === 'string' &&
                JSON.parse(sessionStorage.getItem('arena-review') || 'null')?.run === run) {
       location.replace('/game-cost#' + new URLSearchParams({receipt:event.data.receipt}));
     }
   } catch (error) {
     statusLine.textContent = error.message;
-    reply('capture-error',error.message);
+    if (event.data.type === 'capture-sample') reply('capture-reading',{microdollars:null});
+    else reply('capture-error',error.message);
   }
 });
 if (opener && /^[0-9a-f]{32}$/.test(run)) reply('capture-ready');
