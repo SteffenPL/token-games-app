@@ -16,44 +16,23 @@ function fakeLauncher(status = 0) {
   return { calls, spawnProcess };
 }
 
-test('Claude on routes one launch using the stored key without logging it', async () => {
-  const key = 'lr_private_test_key';
-  const { calls, spawnProcess } = fakeLauncher(7);
-  const messages = [];
-  const code = await runRoute(['claude', 'on', '--', '--model', 'glm-5.3-flash'], {
-    credentials: { load: async () => key },
-    errors: { write: message => messages.push(message) },
-    spawnProcess,
-    env: { KEEP_ME: 'yes' },
-  });
-  assert.equal(code, 7);
-  assert.equal(calls.length, 1);
-  assert.equal(calls[0].binary, 'claude');
-  assert.deepEqual(calls[0].args, ['--model', 'glm-5.3-flash']);
-  assert.deepEqual(calls[0].options.stdio, 'inherit');
-  assert.equal(calls[0].options.env.KEEP_ME, 'yes');
-  assert.equal(calls[0].options.env.ANTHROPIC_AUTH_TOKEN, key);
-  assert.equal(calls[0].options.env.ANTHROPIC_BASE_URL, 'https://gw.lunaroute.com');
-  assert.equal(calls[0].options.env.CLAUDE_CODE_GATEWAY_HINT_HEADERS, '1');
-  assert.equal(messages.join(''), '');
-  assert.doesNotMatch(messages.join(''), /lr_private_test_key/);
-});
-
-test('Claude off launches normally without loading or forwarding the LunaRoute key', async () => {
-  const { calls, spawnProcess } = fakeLauncher();
-  const messages = [];
-  const code = await runRoute(['claude', 'off', '--', '--resume'], {
-    credentials: { load: async () => assert.fail('off must not read credentials') },
-    errors: { write: message => messages.push(message) },
-    spawnProcess,
-    env: { ANTHROPIC_BASE_URL: 'https://existing.invalid', LUNAROUTE_API_KEY: 'existing-env' },
-  });
-  assert.equal(code, 0);
-  assert.equal(calls[0].binary, 'claude');
-  assert.deepEqual(calls[0].args, ['--resume']);
-  assert.equal(calls[0].options.env.ANTHROPIC_BASE_URL, 'https://existing.invalid');
-  assert.equal(calls[0].options.env.LUNAROUTE_API_KEY, 'existing-env');
-  assert.deepEqual(messages, []);
+test('Claude switches restore previous routing and preserve other settings edits', async t => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'tg-route-'));
+  t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
+  const file = path.join(dir, 'settings.json');
+  const original = {ANTHROPIC_AUTH_TOKEN: 'previous', OTHER: 'keep'};
+  fs.writeFileSync(file, JSON.stringify({env: original}));
+  const options = {env: {CLAUDE_CONFIG_DIR: dir}, credentials: {load: async () => 'fixture'},
+    spawnProcess: () => assert.fail('switch launched a process')};
+  for (const mode of ['on', 'on']) assert.equal(await runRoute(['claude', mode], options), 0);
+  const config = JSON.parse(fs.readFileSync(file));
+  assert.equal(config.env.ANTHROPIC_AUTH_TOKEN, 'fixture');
+  assert.equal(config.env.ANTHROPIC_BASE_URL, 'https://gw.lunaroute.com');
+  fs.writeFileSync(file, JSON.stringify({...config, theme: 'dark'}));
+  for (const mode of ['off', 'off']) assert.equal(await runRoute(['claude', mode], options), 0);
+  assert.deepEqual(JSON.parse(fs.readFileSync(file)), {env: original, theme: 'dark'});
 });
 
 test('Codex run routes one launch using the stored key and provider overrides', async () => {
@@ -96,4 +75,16 @@ test('on refuses a missing key without starting a harness', async () => {
   assert.equal(code, 1);
   assert.deepEqual(calls, []);
   assert.match(messages.join(''), /tg lunaroute login/);
+});
+
+test('Claude off removes settings introduced on a fresh install without loading a key', async t => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const home = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'tg-clean-'));
+  t.after(() => fs.rmSync(home, {recursive: true, force: true}));
+  const options = {home, env: {}, credentials: {load: async () => 'fixture'}};
+  assert.equal(await runRoute(['claude', 'on'], options), 0);
+  assert.ok(fs.existsSync(path.join(home, '.claude', 'settings.json')));
+  assert.equal(await runRoute(['claude', 'off'], {home, env: {}}), 0);
+  assert.deepEqual(fs.readdirSync(path.join(home, '.claude')), []);
 });

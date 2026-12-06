@@ -2,6 +2,73 @@
 
 const { spawn } = require('node:child_process');
 
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { randomUUID } = require('node:crypto');
+
+function object(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function readSettings(file) {
+  try {
+    if (!fs.lstatSync(file).isFile()) throw new Error('Expected a regular file.');
+    return fs.readFileSync(file, 'utf8');
+  } catch (error) {
+    if (error.code === 'ENOENT') return null;
+    throw error;
+  }
+}
+
+function saveSettings(file, value) {
+  const temp = file + '.' + randomUUID();
+  try {
+    fs.writeFileSync(temp, JSON.stringify(value, null, 2) + '\n', {mode: 0o600, flag: 'wx'});
+    fs.renameSync(temp, file);
+  } finally {
+    fs.rmSync(temp, {force: true});
+  }
+}
+
+function switchClaude(dir, key) {
+  const settings = path.join(dir, 'settings.json');
+  const backup = path.join(dir, '.token-games-route.json');
+  if (!key && !fs.existsSync(dir)) return;
+  fs.mkdirSync(dir, {recursive: true, mode: 0o700});
+  const lock = backup + '.lock';
+  fs.mkdirSync(lock, {mode: 0o700});
+  try {
+    const saved = readSettings(backup);
+    if (!key && saved === null) return;
+    const raw = readSettings(settings);
+    const config = raw === null ? {} : JSON.parse(raw);
+    if (!object(config) || ('env' in config && !object(config.env))) throw new Error('Invalid settings.');
+    const routed = {ANTHROPIC_BASE_URL: 'https://gw.lunaroute.com',
+      ANTHROPIC_AUTH_TOKEN: key, CLAUDE_CODE_GATEWAY_HINT_HEADERS: '1'};
+    const previous = saved === null ? {
+      hadFile: raw !== null, hadEnv: 'env' in config,
+      env: Object.fromEntries(Object.entries(config.env || {}).filter(([name]) => Object.hasOwn(routed, name))),
+    } : JSON.parse(saved);
+    if (!object(previous.env)) throw new Error('Invalid backup.');
+    if (key) {
+      if (saved === null) saveSettings(backup, previous);
+      config.env = {...config.env, ...routed};
+      saveSettings(settings, config);
+    } else {
+      config.env ??= {};
+      for (const name of Object.keys(routed)) delete config.env[name];
+      Object.assign(config.env, previous.env);
+      if (!previous.hadEnv && !Object.keys(config.env).length) delete config.env;
+      if (!previous.hadFile && !Object.keys(config).length) fs.rmSync(settings, {force: true});
+      else saveSettings(settings, config);
+      fs.unlinkSync(backup);
+    }
+  } finally {
+    fs.rmdirSync(lock);
+  }
+}
+
 const CODEX_OVERRIDES = [
   'model_provider="lunaroute"',
   'model_providers.lunaroute.name="LunaRoute"',
@@ -12,12 +79,12 @@ const CODEX_OVERRIDES = [
   'features.api_key_model_discovery=true',
 ];
 
-const routeHelp = `Usage: tg lunaroute claude <on|off> [arguments...]
+const routeHelp = `Usage: tg lunaroute claude <on|off>
        tg lunaroute codex run [arguments...]
 
-“claude on” routes one Claude Code launch through LunaRoute; “claude off” launches it normally.
+Run “claude on”, then launch “claude”. Use “claude off” to restore your previous Claude settings.
 “codex run” routes one Codex launch through LunaRoute. Run “codex” directly for normal settings.
-These commands do not edit your config files.
+
 
 Run tg lunaroute login once to save your Token Games LunaRoute key locally.`;
 
@@ -43,6 +110,7 @@ async function runRoute(argv, {
   errors = process.stderr,
   spawnProcess = spawn,
   env = process.env,
+  home = os.homedir(),
 } = {}) {
   const [harness, requestedMode, ...passedArgs] = argv;
   const mode = harness === 'codex' && requestedMode === 'run' ? 'on' : requestedMode;
@@ -54,15 +122,15 @@ async function runRoute(argv, {
   }
   const validMode = harness === 'claude' ? ['on', 'off'].includes(mode)
     : harness === 'codex' && requestedMode === 'run';
-  if (!validMode) {
+  if (!validMode || (harness === 'claude' && passedArgs.length)) {
     errors.write(routeHelp + '\n');
     return 1;
   }
 
   const childEnv = { ...env };
   let childArgs = args;
+  let key;
   if (mode === 'on') {
-    let key;
     try {
       key = await credentials.load();
     } catch {
@@ -74,16 +142,21 @@ async function runRoute(argv, {
       return 1;
     }
 
-    if (harness === 'claude') {
-      childEnv.ANTHROPIC_BASE_URL = 'https://gw.lunaroute.com';
-      childEnv.ANTHROPIC_AUTH_TOKEN = key;
-      childEnv.CLAUDE_CODE_GATEWAY_HINT_HEADERS = '1';
-    } else {
+    if (harness === 'codex') {
       childEnv.LUNAROUTE_API_KEY = key;
       childArgs = CODEX_OVERRIDES.flatMap((override) => ['-c', override]).concat(args);
     }
   }
 
+  if (harness === 'claude') {
+    try {
+      switchClaude(env.CLAUDE_CONFIG_DIR || path.join(home, '.claude'), key);
+      return 0;
+    } catch {
+      errors.write('Could not update Claude settings. Check settings.json, directory permissions, and whether another switch is running.\n');
+      return 1;
+    }
+  }
   try {
     return await launch(harness, childArgs, { env: childEnv, stdio: 'inherit' }, spawnProcess);
   } catch {
@@ -92,4 +165,4 @@ async function runRoute(argv, {
   }
 }
 
-module.exports = { CODEX_OVERRIDES, routeHelp, runRoute };
+module.exports = { CODEX_OVERRIDES, routeHelp, runRoute, switchClaude };

@@ -24,31 +24,19 @@ test('tg lunaroute models prints featured names, makers, and selectable IDs', as
     'Z.ai (Zhipu AI)', 'DeepSeek', 'Meta Superintelligence Labs']) assert.ok(stdout.includes(item), item);
 });
 
-test('tg lunaroute routes Claude on/off and Codex run through the shared key', async () => {
-  const calls = [];
-  for (const harness of ['claude', 'codex']) {
-    for (const mode of harness === 'codex' ? ['run'] : ['on', 'off']) {
+test('tg delegates Codex run with its arguments and key', async () => {
+  const code = await run(['lunaroute', 'codex', 'run', '--', '--version'], {
+    credentials: {load: async () => 'fixture'},
+    spawnProcess(binary, args, options) {
+      assert.equal(binary, 'codex');
+      assert.equal(args.at(-1), '--version');
+      assert.equal(options.env.LUNAROUTE_API_KEY, 'fixture');
       const child = new EventEmitter();
-      const code = await run(['lunaroute', harness, mode, '--', '--version'], {
-        credentials: { load: async () => 'lr_test_value' },
-        errors: { write: text => assert.fail(text) },
-        spawnProcess: (binary, args, options) => {
-          calls.push({ binary, args, options });
-          queueMicrotask(() => child.emit('close', 0, null));
-          return child;
-        },
-      });
-      assert.equal(code, 0);
-    }
-  }
-  assert.deepEqual(calls.map(({ binary, args }) => [binary, args.at(-1)]), [
-    ['claude', '--version'], ['claude', '--version'],
-    ['codex', '--version'],
-  ]);
-  assert.equal(calls[0].options.env.ANTHROPIC_AUTH_TOKEN, 'lr_test_value');
-  assert.equal(calls[1].options.env.ANTHROPIC_AUTH_TOKEN, undefined);
-  assert.equal(calls[2].options.env.LUNAROUTE_API_KEY, 'lr_test_value');
-  assert.equal(calls[2].args.at(-1), '--version');
+      queueMicrotask(() => child.emit('close', 0, null));
+      return child;
+    },
+  });
+  assert.equal(code, 0);
 });
 
 test('tg rejects the obsolete Codex off command', async () => {

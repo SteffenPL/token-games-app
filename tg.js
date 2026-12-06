@@ -18,7 +18,7 @@ Capture local usage:
 
 Use LunaRoute:
   tg lunaroute login          Save the key from your Token Games LunaRoute page.
-  tg lunaroute claude on|off  Launch Claude Code through LunaRoute or normally.
+  tg lunaroute claude on|off  Enable or restore routing for subsequent Claude launches.
   tg lunaroute codex run     Run one Codex session through LunaRoute.
   tg lunaroute models         List the featured models, makers, and model IDs.
 
@@ -38,7 +38,7 @@ const helpByCommand = {
 
   login                 Save your Token Games LunaRoute key in the private local key store.
   models                List featured models and their makers.
-  claude on|off [args]  Route a Claude Code session through LunaRoute or use normal settings.
+  claude on|off         Enable LunaRoute for Claude or restore previous settings.
   codex run [args]      Run one Codex session through LunaRoute; use codex directly for normal settings.
 
 ${routeHelp}`,
@@ -99,6 +99,7 @@ async function run(argv, dependencies = {}) {
         credentials: dependencies.credentials || createCredentialStore(),
         errors,
         spawnProcess: dependencies.spawnProcess,
+        home: dependencies.home, env: dependencies.env,
       });
     }
     output.write(helpByCommand.lunaroute + '\n');

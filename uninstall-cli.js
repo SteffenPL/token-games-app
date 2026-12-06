@@ -251,7 +251,9 @@ async function runUninstall(argv, {
     { input, output, confirm },
   );
   let result;
-  try { result = removeInstallation(home, platform, env, { removeLegacy }); } catch {
+  try {
+    require('./lunaroute-route').switchClaude(env.CLAUDE_CONFIG_DIR || path.join(home, '.claude'));
+    result = removeInstallation(home, platform, env, { removeLegacy }); } catch {
     errors.write('Could not remove all Token Games CLI files.\n');
     return 1;
   }
