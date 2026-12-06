@@ -315,7 +315,7 @@ function renderReview() {
     const coverage = {available:'complete coverage', partial:'partial coverage', unavailable:'no measured cost'};
     const total = gameAmount(review.total) + ' · ' + coverage[review.total.status];
     el('round-review-total').textContent = 'Reviewed total · ' + total;
-    el('session-cost-confirmation').hidden = !review.capture.sessionsOnly || !review.extras.length;
+    el('session-cost-confirmation').hidden = review.capture.sessionsOnly && !review.extras.length;
     el('session-confirm-total').textContent = total;
     el('session-confirm-destination').textContent = el('round-destination').textContent;
   } else el('round-review-total').replaceChildren('Total · ', money(review.total));
@@ -361,6 +361,13 @@ let gameTarget;
 let gameReceipt;
 const gameStorageKey = 'token-games-postplay-receipt';
 
+function gameDescription(target) {
+  const stage = target.stage || (target.scenario.startsWith('practice-') ? 'Practice' : 'Final');
+  const parts = [target.label, stage];
+  if (Number.isInteger(target.attempt) && target.attempt > 0) parts.push('Attempt ' + target.attempt);
+  return parts.join(' · ');
+}
+
 function statsLink(raw) {
   const url = new URL(raw);
   if (url.protocol !== 'https:' && !(url.protocol === 'http:' && ['127.0.0.1','localhost'].includes(url.hostname)))
@@ -374,7 +381,7 @@ function finishGameCost(url) {
     link.href = statsLink(url);
     link.hidden = false;
   }
-  el('game-cost-status').textContent = 'Your reviewed LLM cost is attached to this game.' + (url ? '' : ' Return to the arena to see your stats.');
+  el('game-cost-status').textContent = 'Your reviewed LLM cost is attached to ' + gameDescription(gameTarget) + '.' + (url ? '' : ' Return to the arena to see your stats.');
   el('game-cost-review').hidden = el('game-cost-sessions').hidden = true;
   const back = el('game-cost-back');
   back.hidden = !!url || !gameTarget.game_url;
@@ -403,15 +410,14 @@ async function openGameCost() {
     const target = await request('/api/uploads/game-cost', true, {receipt:gameReceipt});
     if (!target.run || !target.scenario) throw new Error('The game could not be identified. Open its stats again.');
     gameTarget = target;
-    el('game-cost-target').textContent = target.label;
-    const kind = target.scenario.startsWith('practice-') ? 'Practice' : 'Final';
-    el('game-cost-id').textContent = kind + ' · Game ID ' + target.run;
+    el('game-cost-target').textContent = gameDescription(target);
+    el('game-cost-id').textContent = 'Game ID ' + target.run;
     if (target.game_url) {
       el('game-cost-back').href = statsLink(target.game_url);
       el('game-cost-back').hidden = false;
     }
     if (target.attached) {
-      status.textContent = 'Your reviewed LLM cost is already attached to this game.';
+      status.textContent = 'Your reviewed LLM cost is already attached to ' + gameDescription(target) + '.';
       el('game-cost-back').textContent = 'Back to this game';
       el('game-cost-reopen').hidden = false;
       return;
@@ -563,8 +569,7 @@ async function openRoundReview(sessionsOnly = false) {
     el('round-run-field').hidden = !!gameTarget;
     el('round-destination').hidden = !gameTarget;
     if (gameTarget) {
-      const kind = gameTarget.scenario.startsWith('practice-') ? 'Practice' : 'Final';
-      el('round-destination').textContent = kind + ' · ' + gameTarget.label + ' · Game ID ' + gameTarget.run;
+      el('round-destination').textContent = gameDescription(gameTarget) + ' · Game ID ' + gameTarget.run;
       el('review-fields').tabIndex = 0;
       el('review-fields').setAttribute('aria-label','Review details');
       el('review-fields').setAttribute('role','region');
