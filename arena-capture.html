@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Game capture · Token Games</title><link rel="stylesheet" href="/shell.css"></head>
+<body><main><h1>Game capture</h1><p id="status" role="status">Connecting to the agent game…</p></main>
+<script>
+const arena = 'https://investment-game.exe.xyz';
+const run = location.hash.slice(1);
+const statusLine = document.getElementById('status');
+async function action(name) {
+  const response = await fetch('/api/arena/' + name, {method:'POST', headers:{'Content-Type':'application/json'},body:JSON.stringify({run})});
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error);
+  return data;
+}
+function reply(type, message) {
+  opener.postMessage({type,run,message}, arena);
+}
+window.addEventListener('message', async event => {
+  if (!opener || event.source !== opener || event.origin !== arena || event.data?.run !== run) return;
+  try {
+    if (event.data.type === 'capture-start') {
+      await action('start');
+      statusLine.textContent = 'Capturing laptop usage. Return to the game and keep this tab open for cost review.';
+      reply('capture-active');
+    } else if (event.data.type === 'capture-finish') {
+      const review = await action('finish');
+      sessionStorage.setItem('arena-review',JSON.stringify({run,key:review.key}));
+      reply('capture-stopped');
+    } else if (event.data.type === 'capture-review' && typeof event.data.receipt === 'string' &&
+               JSON.parse(sessionStorage.getItem('arena-review') || 'null')?.run === run) {
+      location.replace('/game-cost#' + new URLSearchParams({receipt:event.data.receipt}));
+    }
+  } catch (error) {
+    statusLine.textContent = error.message;
+    reply('capture-error',error.message);
+  }
+});
+if (opener && /^[0-9a-f]{32}$/.test(run)) reply('capture-ready');
+else statusLine.textContent = 'Open capture from the agent game.';
+</script></body></html>

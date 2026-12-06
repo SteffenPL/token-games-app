@@ -376,6 +376,9 @@ function statsLink(raw) {
 }
 
 function finishGameCost(url) {
+  const automatic = JSON.parse(sessionStorage.getItem('arena-review') || 'null');
+  if (automatic?.run === gameTarget.run && window.opener)
+    window.opener.postMessage({type:'capture-attached', run:gameTarget.run}, 'https://investment-game.exe.xyz');
   const link = el('game-cost-stats');
   if (url) {
     link.href = statsLink(url);
@@ -387,6 +390,7 @@ function finishGameCost(url) {
   back.hidden = !!url || !gameTarget.game_url;
   back.textContent = 'Back to this game';
   sessionStorage.removeItem(gameStorageKey);
+  sessionStorage.removeItem('arena-review');
   gameReceipt = undefined;
 }
 
@@ -430,6 +434,10 @@ async function openGameCost() {
         : 'Review the spend measured during your laptop capture. ') + 'To use only specific sessions, choose them below. Nothing is sent until you confirm.'
       : 'Choose the local sessions used for this game. You can inspect their measured spend before sending anything.';
     const reviewButton = el('game-cost-review');
+    const automatic = JSON.parse(sessionStorage.getItem('arena-review') || 'null');
+    if (available && automatic?.run === target.run && automatic.key === priorReview?.key) {
+      await openRoundReview(false);
+    }
     reviewButton.hidden = !available;
     reviewButton.textContent = record && !record.stoppedAt ? 'Stop and review capture' : 'Review laptop capture';
     el('game-cost-sessions').hidden = false;
@@ -455,48 +463,11 @@ el('game-cost-reopen').addEventListener('click', async event => {
 el('game-cost-review').addEventListener('click', () => openRoundReview(false));
 el('game-cost-sessions').addEventListener('click', () => openRoundReview(true));
 
-const arenaOrigin = 'https://investment-game.exe.xyz';
-const arenaFrame = el('arena-frame');
-const market = el('capture-market');
 for (const link of document.querySelectorAll('[data-play]')) {
-  market.add(new Option(link.textContent, link.dataset.play));
+  const url = new URL(link.href);
+  url.hash = 'workspace-port=' + location.port;
+  link.href = url.href;
 }
-let playCapture;
-el('capture-play').onclick = async event => {
-  const button = event.currentTarget;
-  button.disabled = true;
-  try {
-    const capture = await request('/api/capture/start');
-    if (capture.stoppedAt) throw new Error('Finish reviewing the previous capture first.');
-    playCapture = capture.startedAt;
-    const url = new URL('/', arenaOrigin);
-    url.search = new URLSearchParams({play: market.value, mode: 'agent', workspace: location.origin});
-    arenaFrame.src = url.href;
-    arenaFrame.hidden = false;
-    market.disabled = true;
-  } catch (error) {
-    el('investment-status').textContent = error.message;
-    button.disabled = false;
-  }
-};
-window.addEventListener('message', async event => {
-  if (event.origin !== arenaOrigin || event.source !== arenaFrame.contentWindow ||
-      event.data?.type !== 'investment-results' || typeof event.data.receipt !== 'string' ||
-      !event.data.receipt || event.data.receipt.length > 4096 || !playCapture) return;
-  try {
-    const capture = await request('/api/capture', false);
-    if (capture?.startedAt !== playCapture) throw new Error('The active capture has changed.');
-    await request('/api/capture/stop');
-    const sampled = await request('/api/capture/sample');
-    if (!sampled.finalized) throw new Error('Capture is still finalizing. Choose To results again.');
-    sessionStorage.setItem(gameStorageKey, event.data.receipt);
-    history.pushState(null, '', '/game-cost');
-    showPage();
-  } catch (error) {
-    el('investment-status').textContent = error.message;
-    el('investment-status').scrollIntoView();
-  }
-});
 
 let finalsRequest = 0;
 async function refreshFinals() {
@@ -509,12 +480,6 @@ async function refreshFinals() {
     if (!account.email || serial !== finalsRequest) return;
     const data = await request('/api/uploads/investment');
     if (serial !== finalsRequest) return;
-    for (const link of document.querySelectorAll('[data-play]')) {
-      const url = new URL('/', data.base);
-      url.searchParams.set('play', link.dataset.play);
-      url.searchParams.set('mode', 'agent');
-      link.href = url.href;
-    }
     ['final-foundry', 'final-orchard'].forEach((scenario, index) => {
       boxes[index].value = data.assignments.filter(g => g.scenario === scenario).map(g => g.token).join('\n');
       boxes[index].placeholder = 'No tokens assigned';

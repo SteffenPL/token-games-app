@@ -21,7 +21,7 @@ function createRoundReview({ meter, submitRound, accountEmail }) {
     if (review?.capture !== meter.state()) return null;
     return {
       key: review.key, capture: review.capture, extras: review.extras, total: review.total,
-      assignment: review.attempt?.payload.assignment, run: review.attempt?.payload.run,
+      assignment: review.attempt?.payload.assignment, run: review.attempt?.payload.run || review.capture.arenaRun,
       steps: review.extras.length ? undefined : review.capture.steps,
       title: review.attempt?.payload.title, email: review.attempt?.email, submitted: review.submitted,
     };
@@ -69,6 +69,8 @@ function createRoundReview({ meter, submitRound, accountEmail }) {
   async function submit({ key, title, email, assignment, run, receipt }) {
     if (preparing || sending) throw new RoundError('Wait for the current round action.', 409);
     if (!state() || review.key !== key) throw new RoundError('Review the current round before submitting.', 409);
+    if (review.capture.arenaRun && run !== review.capture.arenaRun)
+      throw new RoundError('This capture belongs to a different investment game.', 409);
     if (review.total.microdollars === null) throw new RoundError('There is no metered amount to submit.');
     if (typeof title !== 'string' || !title.trim() || title.trim().length > 512) {
       throw new RoundError('Enter a round title of up to 512 characters.');

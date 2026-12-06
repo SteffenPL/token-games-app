@@ -56,7 +56,7 @@ dialog.game-review[open] {display:flex;flex-direction:column;max-height:90vh;max
 <section class="event-act"><div><p class="act-label">Act 1</p><h2>Agent workshop</h2><p>Start capture before you begin your agent session.</p></div>
 <div class="act-tools"><a class="event-primary" href="/#round">Agent Cost Capture</a><a href="/#agentsview">AgentsView</a><a data-hub-path="/lunaroute" data-cloud hidden>LunaRoute</a><span class="account-cue" data-signed-out><a href="/login">Sign in</a> for LunaRoute.</span></div></section>
 <section class="event-act"><div><p class="act-label">Act 2</p><h2>Investment Game</h2><p>Start a fresh capture. After all 20 turns, attach it to your completed run.</p></div>
-<div class="act-tools"><a class="event-primary" href="/#round">Agent Cost Capture</a><a href="/#investment">Play Investment Game</a><a href="/#investment" data-cloud hidden>Finals &amp; tokens</a><a data-hub-path="/lunaroute" data-cloud hidden>LunaRoute</a><span class="account-cue" data-signed-out><a href="/login">Sign in</a> for final tokens and LunaRoute.</span></div></section>
+<div class="act-tools"><a class="event-primary" href="/#round">Agent Cost Capture</a><a href="https://token-games.exe.xyz/investment-game" data-hub-path="/investment-game">Play Investment Game</a><a href="/#investment" data-cloud hidden>Finals &amp; tokens</a><a data-hub-path="/lunaroute" data-cloud hidden>LunaRoute</a><span class="account-cue" data-signed-out><a href="/login">Sign in</a> for final tokens and LunaRoute.</span></div></section>
 <section class="event-act"><div><p class="act-label">Wrap-up</p><h2>Share your work</h2><p>Review your selection before uploading.</p></div>
 <div class="act-tools"><a class="event-primary" href="/uploads">Share sessions</a><a data-hub-path="/uploads" data-cloud hidden>Cloud sessions</a><a data-hub-path="/dabtong-house" hidden>Dabtong House</a><a data-hub-path="/feedback" hidden>Leave feedback</a><span class="account-cue" data-signed-out>Review locally. <a href="/login">Sign in on your laptop</a> to upload, or <a data-hub-path="/uploads">on the hub</a> to view cloud sessions.</span></div></section>
 <footer class="event-footer"><a href="/#setup">Workspace setup</a><a href="/#sessions">Session costs</a><a data-hub-path="/results" data-cloud hidden>Round results</a><a data-hub-path="/repositories" data-cloud hidden>Repository shares</a></footer>
@@ -70,12 +70,10 @@ dialog.game-review[open] {display:flex;flex-direction:column;max-height:90vh;max
 <div data-page="/agentsview" hidden class="hub-links"><section><h2><a href="/#round">Capture</a></h2><p>Measure laptop-wide spend for a round.</p></section>
 <section><h2><a href="/#sessions">Local sessions</a></h2><p>See per-session costs or <a href="/uploads">select sessions to upload</a>.</p></section></div>
 <section data-page="/investment" hidden>
-<h2>Practice markets</h2><p><a data-play="practice-harbor" href="https://investment-game.exe.xyz/?play=practice-harbor&amp;mode=agent">The Fish Market</a> · <a data-play="practice-grid" href="https://investment-game.exe.xyz/?play=practice-grid&amp;mode=agent">The Great Grill-Off</a></p>
+<h2>Practice markets</h2><p><a data-play="practice-harbor" href="https://token-games.exe.xyz/investment-game?play=practice-harbor&amp;mode=agent">The Fish Market</a> · <a data-play="practice-grid" href="https://token-games.exe.xyz/investment-game?play=practice-grid&amp;mode=agent">The Great Grill-Off</a></p>
 <h2>Your finals</h2><p>Open a final and enter one of your tokens.</p>
-<div class="field-row"><label for="foundry-tokens"><a data-play="1" href="https://investment-game.exe.xyz/?play=1&amp;mode=agent">First final</a></label><textarea id="foundry-tokens" readonly rows="3"></textarea></div>
-<div class="field-row"><label for="orchard-tokens"><a data-play="2" href="https://investment-game.exe.xyz/?play=2&amp;mode=agent">Second final</a></label><textarea id="orchard-tokens" readonly rows="3"></textarea></div>
-<p><label>Market <select id="capture-market"></select></label> <button id="capture-play" type="button">Start capture and play</button></p>
-<iframe id="arena-frame" title="Investment Game" allow="clipboard-write" hidden style="width:100%;height:75vh;border:0"></iframe>
+<div class="field-row"><label for="foundry-tokens"><a data-play="1" href="https://token-games.exe.xyz/investment-game?play=1&amp;mode=agent">First final</a></label><textarea id="foundry-tokens" readonly rows="3"></textarea></div>
+<div class="field-row"><label for="orchard-tokens"><a data-play="2" href="https://token-games.exe.xyz/investment-game?play=2&amp;mode=agent">Second final</a></label><textarea id="orchard-tokens" readonly rows="3"></textarea></div>
 <p id="investment-status" role="status"></p><p><a href="/#round">Capture laptop spend</a></p></section>
 <section data-page="/game-cost" hidden class="feature game-cost">
 <p class="act-label">Investment Game</p>

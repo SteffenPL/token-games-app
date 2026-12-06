@@ -38,7 +38,7 @@ function json(response, code, value) {
   response.end(JSON.stringify(value));
 }
 
-const files = { '/shell.css': 'shell.css', '/navigation.js': 'navigation.js', '/': 'index.html', '/index.html': 'index.html', '/game-cost': 'index.html', '/setup': 'index.html', '/sessions': 'index.html', '/meter-ui.js': 'meter-ui.js', '/session-dates.js': 'session-dates.js' };
+const files = { '/arena-capture': 'arena-capture.html', '/shell.css': 'shell.css', '/navigation.js': 'navigation.js', '/': 'index.html', '/index.html': 'index.html', '/game-cost': 'index.html', '/setup': 'index.html', '/sessions': 'index.html', '/meter-ui.js': 'meter-ui.js', '/session-dates.js': 'session-dates.js' };
 const actions = new Map([
   ['/api/status', () => setup.begin('check')], ['/api/setup/start', () => setup.begin('start')],
   ['/api/setup/stop', () => setup.begin('stop')], ['/api/setup/install', () => setup.begin('install')], ['/api/sessions/refresh', meter.refresh], ['/api/capture/start', rounds.start],
@@ -67,6 +67,22 @@ const server = http.createServer(async (request, response) => {
       return response.end(file.endsWith('.html') ? await renderLocalPage(content, uploads.configuredOrigin()) : content);
     }
     if (request.method === 'GET' && request.url === '/api/status') return json(response, 200, setup.snapshot());
+    if (request.method === 'POST' && ['/api/arena/start', '/api/arena/finish'].includes(request.url)) {
+      const {run} = await readBody(request);
+      if (typeof run !== 'string' || !/^[0-9a-f]{32}$/.test(run)) return json(response, 400, {error:'Invalid game ID.'});
+      const current = meter.state();
+      if (request.url.endsWith('/start')) {
+        if (current?.arenaRun === run) return json(response, 200, {startedAt:current.startedAt});
+        if (current && (!current.finalized || (current.arenaRun && !rounds.state()?.submitted)))
+          return json(response, 409, {error:'Finish the current laptop capture before starting another game.'});
+        const capture = rounds.start();
+        capture.arenaRun = run;
+        return json(response, 200, {startedAt:capture.startedAt});
+      }
+      if (current?.arenaRun !== run) return json(response, 409, {error:'This game does not own the current capture.'});
+      const review = await rounds.prepare([]);
+      return json(response, 200, {key:review.key});
+    }
     if (request.method === 'GET' && request.url === '/api/capture') return json(response, 200, meter.state());
     if (request.method === 'GET' && request.url === '/api/capture/review') return json(response, 200, rounds.state());
     if (request.method === 'POST' && request.url === '/api/capture/review') {

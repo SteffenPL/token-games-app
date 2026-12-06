@@ -103,6 +103,8 @@ Review the laptop capture, or select the sessions used for this attempt if you d
 If the handoff expires, start again from the completed game. If the local app is on another port, use the port printed by its launcher. If your running app predates the game-cost page, finish any active capture you need before restarting it with the current installer.
 
 
+From **Play Investment Game**, choose an agent market, start the game, then click **Start capture** before handing the prompt to your agent. Keep the game and laptop capture tabs open. When the arena reports completion, the laptop stops that run’s capture and opens its cost review. Confirm to attach the measured amount. Direct arena play also supports manual cost entry.
+
 ### Submit a game capture from an agent
 
 Start the signed-in laptop app. In the game prompt, ask the agent to run `tg capture start` before the first game request. After the terminal response, run `tg capture stop`, then `tg capture submit --game GAME_ID`. Keep the laptop app open until submission succeeds. The command prints the hub receipt and can be retried for the same game.
